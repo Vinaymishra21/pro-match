@@ -8,7 +8,8 @@ import { updateProfession, updateProfile } from '../../services/apiService';
 export type OnboardingDraft = {
   name: string;
   dob: string; // ISO date string
-  profession: string;
+  profession: string; // canonical world (matchable bucket)
+  jobTitle: string; // specific role, e.g. "Powerlifter"
   photos: string[];
   location: string; // friendly city label, e.g. "New Delhi, Delhi"
   coordinates?: [number, number]; // [lng, lat] — GPS fix; absent if typed manually
@@ -35,6 +36,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     name: user?.name && user.name.toLowerCase() !== 'new user' ? user.name : '',
     dob: user?.dob || '',
     profession: user?.profession || '',
+    jobTitle: user?.jobTitle || '',
     photos: user?.photos || [],
     location: user?.location || '',
     coordinates: undefined, // raw coords are never returned by the API
@@ -52,7 +54,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     if (!token) return; // offline dev — draft only
 
     if (patch.profession !== undefined) {
-      await updateProfession(patch.profession, token);
+      await updateProfession(patch.profession, token, patch.jobTitle);
     }
     const profilePatch: Record<string, unknown> = {};
     if (patch.name !== undefined) profilePatch.name = patch.name;

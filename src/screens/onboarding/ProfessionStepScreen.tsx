@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, Text } from 'react-native';
 import { useAuthText } from '../../components/auth/AuthKit';
 import { OnboardingScaffold } from './OnboardingScaffold';
 import { TOTAL_STEPS, useOnboarding } from './OnboardingContext';
-import { PROFESSIONS } from '../../constants/professions';
+import { ProfessionPicker } from '../../components/ProfessionPicker';
 import { professionTheme } from '../../theme/professionTheme';
 import { useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
@@ -14,16 +13,17 @@ export function ProfessionStepScreen({ navigation }: any) {
   const { draft, persist } = useOnboarding();
   const styles = useThemedStyles(makeStyles);
   const authText = useAuthText();
-  const [selected, setSelected] = useState(draft.profession);
+  const [world, setWorld] = useState(draft.profession);
+  const [title, setTitle] = useState(draft.jobTitle);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   async function next() {
-    if (!selected) return;
+    if (!world) return;
     try {
       setBusy(true);
       setErr('');
-      await persist({ profession: selected });
+      await persist({ profession: world, jobTitle: title });
       navigation.navigate('Photos');
     } catch (e) {
       setErr((e as Error).message);
@@ -39,33 +39,19 @@ export function ProfessionStepScreen({ navigation }: any) {
       title="What's your profession?"
       subtitle="Your superpower — you'll match within your field, and it becomes your signature colour across the app."
       onNext={next}
-      nextLabel={selected ? `Continue as ${professionTheme(selected).emoji} ${selected}` : 'Select a profession'}
-      nextDisabled={!selected}
+      nextLabel={world ? `Continue as ${professionTheme(world).emoji} ${title || world}` : 'Select a profession'}
+      nextDisabled={!world}
       loading={busy}
       onBack={() => navigation.goBack()}
     >
-      <View style={styles.grid}>
-        {PROFESSIONS.map((profession) => {
-          const theme = professionTheme(profession);
-          const isSelected = selected === profession;
-          return (
-            <Pressable key={profession} onPress={() => setSelected(profession)} style={styles.cardWrap}>
-              {isSelected ? (
-                <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, styles.cardSelected]}>
-                  <Text style={styles.cardEmoji}>{theme.emoji}</Text>
-                  <Text style={styles.cardLabelSelected}>{profession}</Text>
-                  <View style={styles.check}><Text style={styles.checkMark}>✓</Text></View>
-                </LinearGradient>
-              ) : (
-                <View style={styles.card}>
-                  <Text style={styles.cardEmoji}>{theme.emoji}</Text>
-                  <Text style={styles.cardLabel}>{profession}</Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
+      <ProfessionPicker
+        onSelect={(nextWorld, nextTitle) => {
+          setWorld(nextWorld);
+          setTitle(nextTitle);
+        }}
+        selectedWorld={world}
+        selectedTitle={title}
+      />
       {err ? <Text style={authText.error}>{err}</Text> : null}
     </OnboardingScaffold>
   );

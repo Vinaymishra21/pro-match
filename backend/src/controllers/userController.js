@@ -1,5 +1,6 @@
-const { User, Swipe, Match, Message, Reveal, Report, VerificationRequest } = require('../models');
+const { User, Swipe, Match, Message, Reveal, Report, VerificationRequest, ProfessionAlias } = require('../models');
 const { sanitizeUser } = require('../utils/auth');
+const { toWorld, verifyMethod } = require('../config/professions');
 const { scanFields, describe } = require('../utils/contentFilter');
 const { recordSpamStrike } = require('../utils/moderation');
 
@@ -52,21 +53,35 @@ async function verifyProfession(req, res) {
 
   const linkedinUrl = typeof req.body.linkedinUrl === 'string' ? req.body.linkedinUrl.trim().slice(0, 300) : '';
   const documentUrl = typeof req.body.documentUrl === 'string' ? req.body.documentUrl.trim().slice(0, 500) : '';
+  const selfieUrl = typeof req.body.selfieUrl === 'string' ? req.body.selfieUrl.trim().slice(0, 500) : '';
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
 
-  // Require at least one evidence item so the badge stays meaningful.
-  if (!linkedinUrl && !documentUrl) {
-    return res.status(400).json({
-      message: 'Add your LinkedIn URL or upload a proof document to request verification.',
-      code: 'NO_EVIDENCE'
-    });
-  }
-  // Light sanity check on the LinkedIn URL (if provided).
-  if (linkedinUrl && !/linkedin\.com\//i.test(linkedinUrl)) {
-    return res.status(400).json({
-      message: 'That doesn’t look like a LinkedIn profile URL (e.g. linkedin.com/in/your-name).',
-      code: 'BAD_LINKEDIN'
-    });
+  // Evidence required depends on the world's verification method. 'identity'
+  // worlds (homemaker/unemployed/retired/other) have no employer to check, so
+  // they verify with a selfie; 'work' worlds need a LinkedIn URL or a document.
+  // ponytail: the admin reviews the selfie against profile photos by eye; wire
+  // an automated face-match provider (Rekognition/FaceTec) here when needed.
+  const method = verifyMethod(user.profession);
+  if (method === 'identity') {
+    if (!selfieUrl) {
+      return res.status(400).json({
+        message: 'Take a selfie so we can confirm it’s really you.',
+        code: 'NO_SELFIE'
+      });
+    }
+  } else {
+    if (!linkedinUrl && !documentUrl) {
+      return res.status(400).json({
+        message: 'Add your LinkedIn URL or upload a proof document to request verification.',
+        code: 'NO_EVIDENCE'
+      });
+    }
+    if (linkedinUrl && !/linkedin\.com\//i.test(linkedinUrl)) {
+      return res.status(400).json({
+        message: 'That doesn’t look like a LinkedIn profile URL (e.g. linkedin.com/in/your-name).',
+        code: 'BAD_LINKEDIN'
+      });
+    }
   }
 
   user.verificationStatus = 'pending';
@@ -76,7 +91,7 @@ async function verifyProfession(req, res) {
   // just refresh the pending request rather than pile up.
   await VerificationRequest.findOneAndUpdate(
     { user: user.id, status: 'pending' },
-    { user: user.id, profession: user.profession, linkedinUrl, documentUrl, note, status: 'pending' },
+    { user: user.id, profession: user.profession, linkedinUrl, documentUrl, selfieUrl, note, status: 'pending' },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
@@ -84,7 +99,7 @@ async function verifyProfession(req, res) {
 }
 
 async function updateProfession(req, res) {
-  const { profession } = req.body;
+  const { profession, jobTitle } = req.body;
 
   if (!profession || typeof profession !== 'string') {
     return res.status(400).json({ message: 'profession is required' });
@@ -96,7 +111,20 @@ async function updateProfession(req, res) {
     return res.status(404).json({ message: 'User not found' });
   }
 
-  user.profession = profession.trim();
+  // `profession` stores the canonical WORLD (matchable bucket + PRISM theme);
+  // the specific role goes in `jobTitle`. Unknown worlds coerce to 'Other'.
+  let world = toWorld(profession.trim());
+  const title = typeof jobTitle === 'string' ? jobTitle.trim().slice(0, 80) : undefined;
+
+  // Auto-resolve via an admin-curated alias so a typed role an admin already
+  // sorted (e.g. "influencer" → Arts & Media) buckets correctly for everyone after.
+  if (world === 'Other' && title) {
+    const alias = await ProfessionAlias.findOne({ label: title.toLowerCase() });
+    if (alias) world = alias.world;
+  }
+
+  user.profession = world;
+  if (title !== undefined) user.jobTitle = title;
   await user.save();
 
   return res.json({ user: sanitizeUser(user) });

@@ -1,4 +1,4 @@
-const { User, ProcessedPayment } = require('../models');
+const { User, ProcessedPayment, PromoCode, PromoRedemption } = require('../models');
 const { sanitizeUser } = require('../utils/auth');
 const { isProActive } = require('../utils/entitlements');
 const { grantPro, grantCredits } = require('../utils/grants');
@@ -50,6 +50,53 @@ function resolvePurchase(type, packId, planId) {
     };
   }
   return null;
+}
+
+// Pure discount math (money path — kept separate so it's unit-testable).
+// Clamps the discount to [0, base] so a promo can never make the price negative.
+function computeDiscount(kind, value, baseInr) {
+  const raw = kind === 'percent' ? Math.round((baseInr * value) / 100) : Math.round(value);
+  const discountInr = Math.max(0, Math.min(raw, baseInr));
+  return { discountInr, finalInr: baseInr - discountInr };
+}
+
+// Validates a promo code against a purchase and computes the discount. Returns
+// { ok, promo?, discountInr?, finalInr?, reason? }. Pure read — never mutates.
+async function evaluatePromo(rawCode, type, baseInr) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return { ok: false, reason: 'Enter a code' };
+
+  const promo = await PromoCode.findOne({ code });
+  if (!promo || !promo.active) return { ok: false, reason: 'Invalid or inactive code' };
+  if (promo.expiresAt && promo.expiresAt < new Date()) return { ok: false, reason: 'This code has expired' };
+  if (promo.maxRedemptions != null && promo.redeemedCount >= promo.maxRedemptions) {
+    return { ok: false, reason: 'This code has been fully redeemed' };
+  }
+  if (promo.appliesTo !== 'all' && promo.appliesTo !== type) {
+    return { ok: false, reason: `This code doesn't apply to ${type === 'pro' ? 'Pro' : 'credits'}` };
+  }
+
+  const { discountInr, finalInr } = computeDiscount(promo.kind, promo.value, baseInr);
+  return { ok: true, promo, discountInr, finalInr };
+}
+
+// Records a redemption once a promo-discounted purchase completes: bumps the
+// counter AND logs who used it (a PromoRedemption row) so admins can see the
+// exact profiles behind each code. ctx = { userId, type, amountInr, discountInr }.
+async function redeemPromo(rawCode, ctx = {}) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return;
+  const promo = await PromoCode.findOneAndUpdate({ code }, { $inc: { redeemedCount: 1 } }, { new: true });
+  if (promo && ctx.userId) {
+    await PromoRedemption.create({
+      promo: promo._id,
+      code,
+      user: ctx.userId,
+      type: ctx.type || 'pro',
+      amountInr: ctx.amountInr || 0,
+      discountInr: ctx.discountInr || 0
+    });
+  }
 }
 
 // Reserves an idempotency key BEFORE granting. Returns true if this caller won
@@ -106,23 +153,44 @@ function getCatalog(req, res) {
 
 // POST /billing/create-order { type:'pro'|'credits', packId?, planId? }
 async function createOrder(req, res) {
-  const { type, packId, planId } = req.body;
+  const { type, packId, planId, promoCode } = req.body;
   const purchase = resolvePurchase(type, packId, planId);
   if (!purchase) {
     return res.status(400).json({ message: 'Invalid purchase type, plan or pack' });
   }
 
+  // Apply a promo code if it validates (silently ignored if it doesn't — the
+  // paywall validates up front, this is the authoritative recompute).
+  let amountInr = purchase.amountInr;
+  let promo = null;
+  if (promoCode) {
+    const ev = await evaluatePromo(promoCode, type, purchase.amountInr);
+    if (ev.ok) {
+      amountInr = ev.finalInr;
+      promo = { code: ev.promo.code, discountInr: ev.discountInr };
+    }
+  }
+
   const receipt = `${req.auth.id}_${type}_${packId || planId || 'pro'}`;
-  const order = await payments.createOrder(purchase.amountInr, receipt, {
+  const order = await payments.createOrder(amountInr, receipt, {
     ...purchase.notes,
-    userId: String(req.auth.id)
+    userId: String(req.auth.id),
+    ...(promo ? { promoCode: promo.code } : {})
   });
 
   return res.json({
     order,
     keyId: payments.KEY_ID || null,
     devMode: BILLING_DEV_MODE,
-    purchase: { type, packId: packId || null, planId: planId || null, amountInr: purchase.amountInr, label: purchase.label }
+    purchase: {
+      type,
+      packId: packId || null,
+      planId: planId || null,
+      amountInr,
+      originalInr: purchase.amountInr,
+      label: purchase.label,
+      promo
+    }
   });
 }
 
@@ -130,7 +198,7 @@ async function createOrder(req, res) {
 // Client calls this after Razorpay checkout. In dev/stub mode signature checks
 // pass and the entitlement is granted immediately.
 async function verifyPayment(req, res) {
-  const { type, packId, planId, orderId, paymentId, signature } = req.body;
+  const { type, packId, planId, orderId, paymentId, signature, promoCode } = req.body;
 
   const purchase = resolvePurchase(type, packId, planId);
   if (!purchase) {
@@ -168,6 +236,15 @@ async function verifyPayment(req, res) {
   }
 
   const result = await applyPurchase(user, type, packId, planId);
+  if (promoCode) {
+    const ev = await evaluatePromo(promoCode, type, purchase.amountInr);
+    await redeemPromo(promoCode, {
+      userId: user.id,
+      type,
+      amountInr: ev.ok ? ev.finalInr : purchase.amountInr,
+      discountInr: ev.ok ? ev.discountInr : 0
+    });
+  }
   return res.json({ ok: true, ...result, user: sanitizeUser(user), isPro: isProActive(user) });
 }
 
@@ -179,8 +256,9 @@ async function devGrant(req, res) {
     return res.status(403).json({ message: 'Dev grant disabled in live billing mode' });
   }
 
-  const { type, packId, planId } = req.body;
-  if (!resolvePurchase(type, packId, planId)) {
+  const { type, packId, planId, promoCode } = req.body;
+  const purchase = resolvePurchase(type, packId, planId);
+  if (!purchase) {
     return res.status(400).json({ message: 'Invalid purchase type, plan or pack' });
   }
 
@@ -190,6 +268,15 @@ async function devGrant(req, res) {
   }
 
   const result = await applyPurchase(user, type, packId, planId);
+  if (promoCode) {
+    const ev = await evaluatePromo(promoCode, type, purchase.amountInr);
+    await redeemPromo(promoCode, {
+      userId: user.id,
+      type,
+      amountInr: ev.ok ? ev.finalInr : purchase.amountInr,
+      discountInr: ev.ok ? ev.discountInr : 0
+    });
+  }
   return res.json({ ok: true, dev: true, ...result, user: sanitizeUser(user), isPro: isProActive(user) });
 }
 
@@ -226,6 +313,13 @@ async function webhook(req, res) {
       });
       if (won) {
         await applyPurchase(user, notes.type, notes.packId, notes.planId);
+        if (notes.promoCode) {
+          await redeemPromo(notes.promoCode, {
+            userId: user.id,
+            type: notes.type,
+            amountInr: entity.amount ? entity.amount / 100 : 0
+          });
+        }
       }
     }
   }
@@ -233,10 +327,37 @@ async function webhook(req, res) {
   return res.json({ received: true });
 }
 
+// POST /billing/promo/validate { code, type, planId?, packId? } — preview the
+// discount for the paywall before checkout. 200 with valid:false for a bad code.
+async function validatePromo(req, res) {
+  const { code, type, planId, packId } = req.body;
+  const purchase = resolvePurchase(type, packId, planId);
+  if (!purchase) {
+    return res.status(400).json({ message: 'Invalid purchase type, plan or pack' });
+  }
+
+  const ev = await evaluatePromo(code, type, purchase.amountInr);
+  if (!ev.ok) {
+    return res.json({ valid: false, message: ev.reason });
+  }
+
+  return res.json({
+    valid: true,
+    code: ev.promo.code,
+    kind: ev.promo.kind,
+    value: ev.promo.value,
+    originalInr: purchase.amountInr,
+    discountInr: ev.discountInr,
+    finalInr: ev.finalInr
+  });
+}
+
 module.exports = {
   getCatalog,
   createOrder,
   verifyPayment,
   devGrant,
-  webhook
+  webhook,
+  validatePromo,
+  computeDiscount
 };

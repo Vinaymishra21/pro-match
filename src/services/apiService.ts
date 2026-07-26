@@ -119,12 +119,12 @@ export function registerPushToken(pushToken: string, token: string) {
   );
 }
 
-export function updateProfession(profession: string, token: string) {
+export function updateProfession(profession: string, token: string, jobTitle?: string) {
   return apiRequest<{ user: User }>(
     '/users/profession',
     {
       method: 'PATCH',
-      body: JSON.stringify({ profession })
+      body: JSON.stringify({ profession, ...(jobTitle !== undefined ? { jobTitle } : {}) })
     },
     token
   );
@@ -135,7 +135,7 @@ export function updateProfession(profession: string, token: string) {
 // is required by the backend. Returns the user + the request status.
 export function requestProfessionVerification(
   token: string,
-  evidence: { linkedinUrl?: string; documentUrl?: string; note?: string }
+  evidence: { linkedinUrl?: string; documentUrl?: string; selfieUrl?: string; note?: string }
 ) {
   return apiRequest<{ user: User; status: 'pending' | 'verified' }>(
     '/users/verify-profession',
@@ -267,9 +267,31 @@ export function getBillingCatalog(token: string) {
   return apiRequest<BillingCatalog>('/billing/catalog', { method: 'GET' }, token);
 }
 
+export interface PromoValidation {
+  valid: boolean;
+  message?: string;
+  code?: string;
+  kind?: 'percent' | 'flat';
+  value?: number;
+  originalInr?: number;
+  discountInr?: number;
+  finalInr?: number;
+}
+
+export function validatePromo(
+  payload: { code: string; type: 'pro' | 'credits'; planId?: string; packId?: string },
+  token: string
+) {
+  return apiRequest<PromoValidation>(
+    '/billing/promo/validate',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+}
+
 // Test-only entitlement grant (works while backend BILLING_DEV_MODE=true).
 export function devGrant(
-  payload: { type: 'pro' | 'credits'; packId?: string; planId?: string },
+  payload: { type: 'pro' | 'credits'; packId?: string; planId?: string; promoCode?: string },
   token: string
 ) {
   return apiRequest<GrantResponse>(

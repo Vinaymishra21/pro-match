@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
 import { WovnnLoader } from '../../components/WovnnLoader';
 import { useAuth } from '../../hooks/useAuth';
-import { devGrant, getBillingCatalog } from '../../services/apiService';
+import { devGrant, getBillingCatalog, validatePromo, type PromoValidation } from '../../services/apiService';
 import { ThemedStatusBar, useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
@@ -59,6 +59,10 @@ export function PaywallScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string>('');
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState<PromoValidation | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoMsg, setPromoMsg] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -78,14 +82,14 @@ export function PaywallScreen({ navigation, route }: Props) {
     load();
   }, [load]);
 
-  async function purchase(type: 'pro' | 'credits', opts?: { packId?: string; planId?: string }) {
+  async function purchase(type: 'pro' | 'credits', opts?: { packId?: string; planId?: string; promoCode?: string }) {
     if (!catalog) return;
     const key = opts?.packId || opts?.planId || type;
     try {
       setBusy(key);
       if (catalog.devMode) {
         // Stub billing: grant immediately so the whole flow is testable.
-        await devGrant({ type, packId: opts?.packId, planId: opts?.planId }, token);
+        await devGrant({ type, packId: opts?.packId, planId: opts?.planId, promoCode: opts?.promoCode }, token);
       } else {
         // Real payments will run through Apple IAP / Google Play Billing.
         Alert.alert('Payments coming soon', 'Real payments will be enabled shortly.');
@@ -105,6 +109,39 @@ export function PaywallScreen({ navigation, route }: Props) {
   }
 
   const activePlan = catalog?.proPlans.find((p) => p.id === selectedPlan) || null;
+
+  // Validate the code once (confirms it's real + gives kind/value); the discount
+  // is then computed locally per selected plan, so switching plans stays live.
+  async function applyPromo() {
+    const code = promoInput.trim();
+    if (!code || !activePlan) return;
+    setPromoBusy(true);
+    setPromoMsg('');
+    try {
+      const res = await validatePromo({ code, type: 'pro', planId: activePlan.id }, token);
+      if (res.valid) {
+        setPromo(res);
+        setPromoMsg('');
+      } else {
+        setPromo(null);
+        setPromoMsg(res.message || 'Invalid code');
+      }
+    } catch (e) {
+      setPromo(null);
+      setPromoMsg((e as Error).message);
+    } finally {
+      setPromoBusy(false);
+    }
+  }
+
+  // Discount for the currently-selected plan (recomputed from the validated code).
+  const discountInr =
+    promo && activePlan
+      ? promo.kind === 'percent'
+        ? Math.round((activePlan.priceInr * (promo.value || 0)) / 100)
+        : Math.min(promo.value || 0, activePlan.priceInr)
+      : 0;
+  const finalPrice = activePlan ? activePlan.priceInr - discountInr : 0;
 
   // The most expensive per-week rate in the catalog (normally the shortest
   // plan) — the baseline every "Save X%" is measured against.
@@ -220,9 +257,34 @@ export function PaywallScreen({ navigation, route }: Props) {
               </View>
             </View>
 
+            {/* Promo code */}
+            <View style={styles.promoRow}>
+              <TextInput
+                value={promoInput}
+                onChangeText={(t) => {
+                  setPromoInput(t.toUpperCase());
+                  setPromo(null);
+                  setPromoMsg('');
+                }}
+                placeholder="Promo code"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                style={styles.promoInput}
+              />
+              <Pressable onPress={applyPromo} disabled={promoBusy || !promoInput.trim()} style={styles.promoApply}>
+                <Text style={styles.promoApplyText}>{promoBusy ? '…' : promo ? 'Applied ✓' : 'Apply'}</Text>
+              </Pressable>
+            </View>
+            {promo ? (
+              <Text style={styles.promoOk}>✓ {promo.code} applied — ₹{discountInr} off</Text>
+            ) : promoMsg ? (
+              <Text style={styles.promoErr}>{promoMsg}</Text>
+            ) : null}
+
             {/* CTA */}
             <Pressable
-              onPress={() => activePlan && purchase('pro', { planId: activePlan.id })}
+              onPress={() => activePlan && purchase('pro', { planId: activePlan.id, promoCode: promo?.code })}
               disabled={busy !== null || !activePlan}
               style={({ pressed }) => (pressed ? { opacity: 0.9 } : null)}
             >
@@ -236,7 +298,12 @@ export function PaywallScreen({ navigation, route }: Props) {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={styles.ctaText}>
-                    👑  {activePlan ? `Go Pro · ₹${activePlan.priceInr} ${activePlan.label.toLowerCase()}` : 'Go Pro'}
+                    👑{'  '}
+                    {activePlan
+                      ? discountInr > 0
+                        ? `Go Pro · ₹${finalPrice} (was ₹${activePlan.priceInr})`
+                        : `Go Pro · ₹${activePlan.priceInr} ${activePlan.label.toLowerCase()}`
+                      : 'Go Pro'}
                   </Text>
                 )}
               </LinearGradient>
@@ -440,6 +507,32 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
     },
     ctaText: { fontFamily: fonts.sansExtraBold, color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
     ctaNote: { fontFamily: fonts.sansMedium, fontSize: 11, color: c.textMuted, textAlign: 'center', marginTop: 10 },
+    promoRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
+    promoInput: {
+      flex: 1,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 14,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      color: c.text,
+      fontSize: 14,
+      fontWeight: '700',
+      letterSpacing: 1
+    },
+    promoApply: {
+      paddingHorizontal: spacing.lg,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surfaceStrong
+    },
+    promoApplyText: { fontFamily: fonts.sansExtraBold, color: c.text, fontSize: 13.5 },
+    promoOk: { color: c.success, fontSize: 12.5, fontWeight: '700', marginBottom: spacing.sm },
+    promoErr: { color: c.danger, fontSize: 12.5, fontWeight: '600', marginBottom: spacing.sm },
 
     divider: { height: 1, backgroundColor: c.border, marginVertical: spacing.xl },
 

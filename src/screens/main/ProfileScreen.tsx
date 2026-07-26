@@ -35,7 +35,8 @@ import { buildProfileForm, parseInterestInput } from '../../features/profile/pro
 import { useAuth } from '../../hooks/useAuth';
 import { isProUser } from '../../utils/entitlements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { updateProfile } from '../../services/apiService';
+import { updateProfession, updateProfile } from '../../services/apiService';
+import { ProfessionPicker } from '../../components/ProfessionPicker';
 import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { professionTheme } from '../../theme/professionTheme';
@@ -289,6 +290,21 @@ export function ProfileScreen() {
     }
   }
 
+  // Change profession (world) + specific title. Saves immediately (separate from
+  // the main form) since it also drives matching + theming.
+  async function changeProfession(world: string, title: string) {
+    if (!token) {
+      await updateLocalUser({ ...(user || {}), profession: world, jobTitle: title });
+      return;
+    }
+    try {
+      const res = await updateProfession(world, token, title);
+      await updateLocalUser(res.user);
+    } catch (e) {
+      Alert.alert('Could not update profession', (e as Error).message);
+    }
+  }
+
   return (
     <DarkBackground orbColor={professionTheme(user?.profession).accent + '33'}>
       <View style={[styles.screen, { paddingTop: topPad + spacing.xs }]}>
@@ -367,6 +383,21 @@ export function ProfileScreen() {
             <AnimatedProfileSection index={1}>
               <ProfileSection title="Photos" subtitle="Profiles with clear photos perform best" icon={'\uD83D\uDCF8'} collapsible>
                 <ProfilePhotoGallery photos={form.photos} token={token} onChange={(value) => updateField('photos', value)} />
+              </ProfileSection>
+            </AnimatedProfileSection>
+
+            <AnimatedProfileSection index={2}>
+              <ProfileSection title="Profession" subtitle="Your world — this is who you match with" icon={'🧵'} collapsible>
+                <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600', marginBottom: spacing.sm }}>
+                  Current: {professionTheme(user?.profession).emoji}{' '}
+                  {user?.jobTitle || user?.profession || 'Not set'}
+                  {user?.jobTitle && user?.profession ? `  ·  ${user?.profession}` : ''}
+                </Text>
+                <ProfessionPicker
+                  onSelect={changeProfession}
+                  selectedWorld={user?.profession}
+                  selectedTitle={user?.jobTitle}
+                />
               </ProfileSection>
             </AnimatedProfileSection>
 

@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../../hooks/useAuth';
 import { requestProfessionVerification, uploadPhoto } from '../../../services/apiService';
+import { worldVerifyMethod } from '../../../constants/professions';
 import { ApiError } from '../../../services/apiClient';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import type { ThemeColors } from '../../../theme/themes';
@@ -33,13 +34,17 @@ export function VerificationCard({ profession }) {
   const [open, setOpen] = useState(false);
   const [linkedin, setLinkedin] = useState('');
   const [documentUrl, setDocumentUrl] = useState('');
+  const [selfieUrl, setSelfieUrl] = useState('');
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Work worlds verify with LinkedIn/ID; identity worlds (homemaker, unemployed,
+  // retired, other) verify with a selfie an admin reviews against the photos.
+  const method = worldVerifyMethod(profession);
   const verified = Boolean(user?.professionVerified);
   const pending = !verified && user?.verificationStatus === 'pending';
-  const canSubmit = Boolean(linkedin.trim() || documentUrl);
+  const canSubmit = method === 'identity' ? Boolean(selfieUrl) : Boolean(linkedin.trim() || documentUrl);
 
   function startVerify() {
     if (!profession) {
@@ -48,8 +53,34 @@ export function VerificationCard({ profession }) {
     }
     setLinkedin('');
     setDocumentUrl('');
+    setSelfieUrl('');
     setNote('');
     setOpen(true);
+  }
+
+  async function pickSelfie() {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Camera needed', 'Allow camera access to take a verification selfie.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({ cameraType: ImagePicker.CameraType.front, quality: 0.8 });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      if (!asset?.uri) return;
+      if (!token) {
+        setSelfieUrl(asset.uri); // offline/dev: keep local uri
+        return;
+      }
+      setUploading(true);
+      const { url } = await uploadPhoto(asset.uri, token);
+      setSelfieUrl(url);
+    } catch (err) {
+      Alert.alert('Camera failed', (err as Error)?.message || 'Could not take selfie.');
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function pickDocument() {
@@ -87,6 +118,7 @@ export function VerificationCard({ profession }) {
         const res = await requestProfessionVerification(token, {
           linkedinUrl: linkedin.trim(),
           documentUrl,
+          selfieUrl,
           note: note.trim()
         });
         await updateLocalUser(res.user);
@@ -143,7 +175,11 @@ export function VerificationCard({ profession }) {
           </View>
           <View style={styles.textWrap}>
             <Text style={styles.title}>Get the verified badge</Text>
-            <Text style={styles.sub}>Prove your profession with LinkedIn or a document. Verified profiles stand out.</Text>
+            <Text style={styles.sub}>
+              {method === 'identity'
+                ? 'Confirm it’s really you with a quick selfie. Verified profiles stand out.'
+                : 'Prove your profession with LinkedIn or a document. Verified profiles stand out.'}
+            </Text>
           </View>
         </View>
         <Pressable style={styles.cta} onPress={startVerify}>
@@ -158,37 +194,60 @@ export function VerificationCard({ profession }) {
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <Text style={styles.sheetTitle}>Verify your profession</Text>
               <Text style={styles.sheetSub}>
-                Add at least one — your LinkedIn profile or a proof document (work ID, license, degree). Our team reviews every request.
+                {method === 'identity'
+                  ? 'Take a quick selfie so our team can confirm you’re a real person. It’s only used for verification.'
+                  : 'Add at least one — your LinkedIn profile or a proof document (work ID, license, degree). Our team reviews every request.'}
               </Text>
 
-              <Text style={styles.label}>LinkedIn URL</Text>
-              <TextInput
-                value={linkedin}
-                onChangeText={setLinkedin}
-                placeholder="linkedin.com/in/your-name"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                keyboardType="url"
-                style={styles.input}
-              />
-
-              <Text style={styles.label}>Proof document</Text>
-              <Text style={styles.hint}>A work ID, license, degree, or badge showing you’re a {profession || 'professional'}.</Text>
-              {documentUrl ? (
-                <View style={styles.docPreviewWrap}>
-                  <Image source={{ uri: documentUrl }} style={styles.docPreview} resizeMode="cover" />
-                  <Pressable style={styles.docReplace} onPress={pickDocument} disabled={uploading}>
-                    <Text style={styles.docReplaceText}>{uploading ? 'Uploading…' : 'Replace'}</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable style={styles.uploadBtn} onPress={pickDocument} disabled={uploading}>
-                  {uploading ? (
-                    <ActivityIndicator color={colors.text} />
+              {method === 'identity' ? (
+                <>
+                  <Text style={styles.label}>Verification selfie</Text>
+                  <Text style={styles.hint}>Face clearly visible, good light — we compare it to your profile photos.</Text>
+                  {selfieUrl ? (
+                    <View style={styles.docPreviewWrap}>
+                      <Image source={{ uri: selfieUrl }} style={styles.docPreview} resizeMode="cover" />
+                      <Pressable style={styles.docReplace} onPress={pickSelfie} disabled={uploading}>
+                        <Text style={styles.docReplaceText}>{uploading ? 'Uploading…' : 'Retake'}</Text>
+                      </Pressable>
+                    </View>
                   ) : (
-                    <Text style={styles.uploadText}>＋ Upload document</Text>
+                    <Pressable style={styles.uploadBtn} onPress={pickSelfie} disabled={uploading}>
+                      {uploading ? <ActivityIndicator color={colors.text} /> : <Text style={styles.uploadText}>📷 Take selfie</Text>}
+                    </Pressable>
                   )}
-                </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.label}>LinkedIn URL</Text>
+                  <TextInput
+                    value={linkedin}
+                    onChangeText={setLinkedin}
+                    placeholder="linkedin.com/in/your-name"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    style={styles.input}
+                  />
+
+                  <Text style={styles.label}>Proof document</Text>
+                  <Text style={styles.hint}>A work ID, license, degree, or badge showing you’re a {profession || 'professional'}.</Text>
+                  {documentUrl ? (
+                    <View style={styles.docPreviewWrap}>
+                      <Image source={{ uri: documentUrl }} style={styles.docPreview} resizeMode="cover" />
+                      <Pressable style={styles.docReplace} onPress={pickDocument} disabled={uploading}>
+                        <Text style={styles.docReplaceText}>{uploading ? 'Uploading…' : 'Replace'}</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable style={styles.uploadBtn} onPress={pickDocument} disabled={uploading}>
+                      {uploading ? (
+                        <ActivityIndicator color={colors.text} />
+                      ) : (
+                        <Text style={styles.uploadText}>＋ Upload document</Text>
+                      )}
+                    </Pressable>
+                  )}
+                </>
               )}
 
               <Text style={styles.label}>Note (optional)</Text>
@@ -211,7 +270,11 @@ export function VerificationCard({ profession }) {
                   {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Submit for review</Text>}
                 </LinearGradient>
               </Pressable>
-              {!canSubmit ? <Text style={styles.reqHint}>Add a LinkedIn URL or a document to continue.</Text> : null}
+              {!canSubmit ? (
+                <Text style={styles.reqHint}>
+                  {method === 'identity' ? 'Take a selfie to continue.' : 'Add a LinkedIn URL or a document to continue.'}
+                </Text>
+              ) : null}
               <Pressable onPress={() => setOpen(false)} style={styles.cancel}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>

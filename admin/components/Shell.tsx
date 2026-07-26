@@ -11,6 +11,8 @@ const NAV = [
   { href: '/users', label: 'Users', ic: '👥' },
   { href: '/reports', label: 'Reports', ic: '🚩', badgeKey: 'reportsOpen' },
   { href: '/verifications', label: 'Verify', ic: '🛡️' },
+  { href: '/professions', label: 'Roles', ic: '🧵' },
+  { href: '/promos', label: 'Promos', ic: '🏷️' },
   { href: '/matches', label: 'Matches', ic: '💞' }
 ];
 

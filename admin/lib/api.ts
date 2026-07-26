@@ -87,7 +87,57 @@ export const api = {
     if (params.page) q.set('page', String(params.page));
     return request<MatchesResponse>(`/admin/matches?${q.toString()}`);
   },
-  conversation: (id: string) => request<ConversationResponse>(`/admin/matches/${id}/messages`)
+  conversation: (id: string) => request<ConversationResponse>(`/admin/matches/${id}/messages`),
+  unmappedProfessions: () =>
+    request<{ items: { label: string; count: number }[] }>('/admin/professions/unmapped'),
+  mapProfession: (label: string, world: string) =>
+    request<{ mapped: number; world: string }>('/admin/professions/map', {
+      method: 'POST',
+      body: JSON.stringify({ label, world })
+    }),
+  promos: () => request<{ promos: Promo[] }>('/admin/promos'),
+  createPromo: (body: {
+    code: string;
+    kind: 'percent' | 'flat';
+    value: number;
+    appliesTo?: 'pro' | 'credits' | 'all';
+    expiresAt?: string | null;
+    maxRedemptions?: number | null;
+  }) => request<{ promo: Promo }>('/admin/promos', { method: 'POST', body: JSON.stringify(body) }),
+  togglePromo: (id: string) => request<{ promo: Promo }>(`/admin/promos/${id}/toggle`, { method: 'POST' }),
+  promoRedemptions: (id: string) =>
+    request<{ redemptions: PromoRedemption[] }>(`/admin/promos/${id}/redemptions`)
+};
+
+export type PromoRedemption = {
+  id: string;
+  at: string;
+  type: 'pro' | 'credits';
+  amountInr: number;
+  discountInr: number;
+  user: {
+    id: string;
+    name: string;
+    profession: string;
+    jobTitle?: string;
+    photo: string | null;
+    email?: string;
+    tier?: string;
+    verified?: boolean;
+  } | null;
+};
+
+export type Promo = {
+  id: string;
+  code: string;
+  kind: 'percent' | 'flat';
+  value: number;
+  appliesTo: 'pro' | 'credits' | 'all';
+  active: boolean;
+  expiresAt: string | null;
+  maxRedemptions: number | null;
+  redeemedCount: number;
+  createdAt: string;
 };
 
 // ---------- Types ----------
@@ -154,6 +204,7 @@ export type AdminVerification = {
   profession: string;
   linkedinUrl: string;
   documentUrl: string;
+  selfieUrl: string;
   note: string;
   status: string;
   createdAt: string;

@@ -1,8 +1,13 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Match, Message, Report, Reveal, VerificationRequest } = require('../models');
+const { User, Match, Message, Report, Reveal, VerificationRequest, ProfessionAlias, PromoCode, PromoRedemption } = require('../models');
 const { CREDIT_PACKS, PRO_PRICE_INR, REVEAL_COST_CREDITS, CREDIT_VALUE_INR } = require('../config/monetization');
 const { blocklistUserIdentifiers } = require('../utils/identity');
+const { isWorld } = require('../config/professions');
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function adminToken(user) {
   return jwt.sign({ id: user.id, admin: true }, process.env.JWT_SECRET, { expiresIn: '1d' });
@@ -380,6 +385,7 @@ async function listVerifications(req, res) {
       profession: r.profession,
       linkedinUrl: r.linkedinUrl,
       documentUrl: r.documentUrl,
+      selfieUrl: r.selfieUrl,
       note: r.note,
       status: r.status,
       createdAt: r.createdAt,
@@ -422,6 +428,115 @@ async function reviewVerification(req, res) {
   return res.json({ ok: true, status: request.status });
 }
 
+// GET /admin/professions/unmapped — free-text roles sitting in the 'Other'
+// world, grouped by the typed jobTitle, most common first, for an admin to sort.
+async function listUnmappedProfessions(_req, res) {
+  const rows = await User.aggregate([
+    { $match: { profession: 'Other', jobTitle: { $nin: ['', null] } } },
+    { $group: { _id: { $toLower: '$jobTitle' }, label: { $first: '$jobTitle' }, count: { $sum: 1 } } },
+    { $sort: { count: -1 } },
+    { $limit: 200 }
+  ]);
+  return res.json({ items: rows.map((r) => ({ label: r.label, count: r.count })) });
+}
+
+// POST /admin/professions/map { label, world } — record the alias so future
+// typers auto-resolve, and re-bucket every existing 'Other' user with this label.
+async function mapProfession(req, res) {
+  const label = String(req.body.label || '').trim();
+  const world = String(req.body.world || '').trim();
+
+  if (!label || !world) {
+    return res.status(400).json({ message: 'label and world are required' });
+  }
+  if (!isWorld(world)) {
+    return res.status(400).json({ message: 'Unknown world' });
+  }
+
+  await ProfessionAlias.findOneAndUpdate(
+    { label: label.toLowerCase() },
+    { label: label.toLowerCase(), world },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  const result = await User.updateMany(
+    { profession: 'Other', jobTitle: new RegExp(`^${escapeRegExp(label)}$`, 'i') },
+    { $set: { profession: world } }
+  );
+
+  return res.json({ mapped: result.modifiedCount, world });
+}
+
+// GET /admin/promos — all promo codes, newest first.
+async function listPromos(_req, res) {
+  const promos = await PromoCode.find().sort({ createdAt: -1 }).limit(200);
+  return res.json({ promos: promos.map((p) => p.toJSON()) });
+}
+
+// POST /admin/promos { code, kind, value, appliesTo?, expiresAt?, maxRedemptions? }
+async function createPromo(req, res) {
+  const code = String(req.body.code || '').trim().toUpperCase();
+  const kind = req.body.kind === 'flat' ? 'flat' : 'percent';
+  const value = Number(req.body.value);
+  const appliesTo = ['pro', 'credits', 'all'].includes(req.body.appliesTo) ? req.body.appliesTo : 'pro';
+
+  if (!code) return res.status(400).json({ message: 'code is required' });
+  if (!Number.isFinite(value) || value <= 0) return res.status(400).json({ message: 'value must be a positive number' });
+  if (kind === 'percent' && value > 100) return res.status(400).json({ message: 'percent cannot exceed 100' });
+
+  const expiresAt = req.body.expiresAt ? new Date(req.body.expiresAt) : null;
+  const maxNum = Number(req.body.maxRedemptions);
+  const maxRedemptions = Number.isFinite(maxNum) && maxNum > 0 ? Math.floor(maxNum) : null;
+
+  try {
+    const promo = await PromoCode.create({ code, kind, value, appliesTo, expiresAt, maxRedemptions });
+    return res.status(201).json({ promo: promo.toJSON() });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ message: 'That code already exists' });
+    throw err;
+  }
+}
+
+// GET /admin/promos/:id/redemptions — exactly who used a code, newest first,
+// each with their profile (name, profession, photo, email, tier) + when + amount.
+async function promoRedemptions(req, res) {
+  const items = await PromoRedemption.find({ promo: req.params.id })
+    .populate('user', 'name profession jobTitle photos email professionVerified tier')
+    .sort({ createdAt: -1 })
+    .limit(500);
+
+  return res.json({
+    redemptions: items.map((r) => ({
+      id: r.id,
+      at: r.createdAt,
+      type: r.type,
+      amountInr: r.amountInr,
+      discountInr: r.discountInr,
+      user: r.user
+        ? {
+            id: r.user.id,
+            name: r.user.name,
+            profession: r.user.profession,
+            jobTitle: r.user.jobTitle,
+            photo: (r.user.photos && r.user.photos[0]) || null,
+            email: r.user.email,
+            tier: r.user.tier,
+            verified: r.user.professionVerified
+          }
+        : null
+    }))
+  });
+}
+
+// POST /admin/promos/:id/toggle — flip active on/off.
+async function togglePromo(req, res) {
+  const promo = await PromoCode.findById(req.params.id);
+  if (!promo) return res.status(404).json({ message: 'Promo not found' });
+  promo.active = !promo.active;
+  await promo.save();
+  return res.json({ promo: promo.toJSON() });
+}
+
 module.exports = {
   login,
   getStats,
@@ -434,5 +549,11 @@ module.exports = {
   listMatches,
   getConversation,
   listVerifications,
-  reviewVerification
+  reviewVerification,
+  listUnmappedProfessions,
+  mapProfession,
+  listPromos,
+  createPromo,
+  togglePromo,
+  promoRedemptions
 };

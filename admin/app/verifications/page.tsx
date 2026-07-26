@@ -52,7 +52,7 @@ export default function VerificationsPage() {
   }
 
   return (
-    <Shell title="Verifications" subtitle="Approve profession badges — the app's trust anchor">
+    <Shell title="Verifications" subtitle="Work worlds submit LinkedIn/document · identity worlds submit a selfie">
       <div className="toolbar">
         <div className="seg">
           {TABS.map((t) => (
@@ -103,16 +103,32 @@ export default function VerificationsPage() {
                         </a>
                       ) : null}
                       {r.documentUrl ? (
-                        <a href={r.documentUrl} target="_blank" rel="noreferrer" title="Open full document">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={r.documentUrl}
-                            alt="proof document"
-                            style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', display: 'block' }}
-                          />
-                        </a>
+                        <div>
+                          <a href={r.documentUrl} target="_blank" rel="noreferrer" title="Open full document">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={r.documentUrl}
+                              alt="proof document"
+                              style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', display: 'block' }}
+                            />
+                          </a>
+                          <div className="u-meta" style={{ textAlign: 'center', marginTop: 4 }}>Document</div>
+                        </div>
                       ) : null}
-                      {!r.linkedinUrl && !r.documentUrl ? (
+                      {r.selfieUrl ? (
+                        <div>
+                          <a href={r.selfieUrl} target="_blank" rel="noreferrer" title="Open full selfie">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={r.selfieUrl}
+                              alt="verification selfie"
+                              style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', display: 'block' }}
+                            />
+                          </a>
+                          <div className="u-meta" style={{ textAlign: 'center', marginTop: 4 }}>🤳 Selfie</div>
+                        </div>
+                      ) : null}
+                      {!r.linkedinUrl && !r.documentUrl && !r.selfieUrl ? (
                         <span className="badge amber">no evidence attached</span>
                       ) : null}
                     </div>

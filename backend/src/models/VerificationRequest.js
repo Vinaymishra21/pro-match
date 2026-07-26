@@ -22,6 +22,9 @@ const verificationRequestSchema = new Schema(
     // carry at least one (enforced in the controller).
     linkedinUrl: { type: String, default: '' },
     documentUrl: { type: String, default: '' }, // hosted image of proof (ID / license / degree)
+    // For 'identity' worlds (homemaker/unemployed/retired/other) with no employer
+    // to check: a selfie the admin reviews against the profile photos.
+    selfieUrl: { type: String, default: '' },
     note: { type: String, default: '', maxlength: 500 }, // optional user-supplied context
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

@@ -18,5 +18,11 @@ router.get('/verifications', adminGuard, admin.listVerifications);
 router.post('/verifications/:id', adminGuard, admin.reviewVerification);
 router.get('/matches', adminGuard, admin.listMatches);
 router.get('/matches/:id/messages', adminGuard, admin.getConversation);
+router.get('/professions/unmapped', adminGuard, admin.listUnmappedProfessions);
+router.post('/professions/map', adminGuard, admin.mapProfession);
+router.get('/promos', adminGuard, admin.listPromos);
+router.post('/promos', adminGuard, admin.createPromo);
+router.get('/promos/:id/redemptions', adminGuard, admin.promoRedemptions);
+router.post('/promos/:id/toggle', adminGuard, admin.togglePromo);
 
 module.exports = router;

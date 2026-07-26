@@ -61,6 +61,84 @@ const THEMES: Record<string, ProfessionTheme> = {
     accent: '#059669',
     soft: 'rgba(5,150,105,0.12)',
     gradient: ['#10B981', '#CA8A04']
+  },
+  'Fitness & Sports': {
+    emoji: '🏋️',
+    accent: '#E11D48',
+    soft: 'rgba(225,29,72,0.12)',
+    gradient: ['#F43F5E', '#F97316']
+  },
+  Engineering: {
+    emoji: '⚙️',
+    accent: '#0284C7',
+    soft: 'rgba(2,132,199,0.12)',
+    gradient: ['#64748B', '#0EA5E9']
+  },
+  'Science & Research': {
+    emoji: '🔬',
+    accent: '#0891B2',
+    soft: 'rgba(8,145,178,0.12)',
+    gradient: ['#84CC16', '#06B6D4']
+  },
+  'Arts & Media': {
+    emoji: '🎭',
+    accent: '#DB2777',
+    soft: 'rgba(219,39,119,0.12)',
+    gradient: ['#F472B6', '#A855F7']
+  },
+  'Food & Hospitality': {
+    emoji: '🍳',
+    accent: '#EA580C',
+    soft: 'rgba(234,88,12,0.12)',
+    gradient: ['#FB7185', '#F59E0B']
+  },
+  'Skilled Trades': {
+    emoji: '🔧',
+    accent: '#B45309',
+    soft: 'rgba(180,83,9,0.14)',
+    gradient: ['#F59E0B', '#475569']
+  },
+  'Public Service': {
+    emoji: '🛡️',
+    accent: '#1D4ED8',
+    soft: 'rgba(29,78,216,0.12)',
+    gradient: ['#1E3A8A', '#2563EB', '#CA8A04']
+  },
+  'Sales & Retail': {
+    emoji: '🛍️',
+    accent: '#DB2777',
+    soft: 'rgba(219,39,119,0.12)',
+    gradient: ['#EC4899', '#F43F5E']
+  },
+  Student: {
+    emoji: '🎓',
+    accent: '#7C3AED',
+    soft: 'rgba(124,58,237,0.12)',
+    gradient: ['#8B5CF6', '#38BDF8']
+  },
+  Homemaker: {
+    emoji: '🏡',
+    accent: '#E11D48',
+    soft: 'rgba(225,29,72,0.12)',
+    gradient: ['#FB7185', '#FBBF24']
+  },
+  Unemployed: {
+    emoji: '🌱',
+    accent: '#059669',
+    soft: 'rgba(5,150,105,0.12)',
+    gradient: ['#34D399', '#10B981']
+  },
+  Retired: {
+    emoji: '🌇',
+    accent: '#D97706',
+    soft: 'rgba(217,119,6,0.12)',
+    gradient: ['#F59E0B', '#EF4444']
+  },
+  Other: {
+    emoji: '✨',
+    accent: '#E76F51',
+    soft: 'rgba(231,111,81,0.12)',
+    gradient: ['#E76F51', '#F4A261']
   }
 };
 
