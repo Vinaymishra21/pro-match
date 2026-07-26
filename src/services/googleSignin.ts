@@ -1,20 +1,28 @@
 // Native Google Sign-In → returns the Google ID token for the backend to verify.
-// NOTE: this is a native module — it only runs in a real build (EAS / dev
-// client), NOT in Expo Go.
-import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
+//
+// IMPORTANT: @react-native-google-signin/google-signin is a NATIVE module. It
+// calls TurboModuleRegistry.getEnforcing('RNGoogleSignin') at import scope, which
+// THROWS in Expo Go (the module isn't in the Expo Go binary) and would crash the
+// whole app on startup. So we lazy-require it only when the user actually taps
+// Google — real dev/EAS builds only. In Expo Go the tap fails gracefully
+// (caught by the caller) instead of taking down the app.
 import { GOOGLE_WEB_CLIENT_ID } from '../constants/config';
 
 let configured = false;
 
-function ensureConfigured() {
-  if (configured) return;
-  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
-  configured = true;
+function loadGoogleSignin() {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require('@react-native-google-signin/google-signin');
+  if (!configured) {
+    mod.GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID });
+    configured = true;
+  }
+  return mod;
 }
 
 // Opens the Google sheet and returns the ID token, or null if the user cancelled.
 export async function signInWithGoogle(): Promise<string | null> {
-  ensureConfigured();
+  const { GoogleSignin, isSuccessResponse } = loadGoogleSignin();
   await GoogleSignin.hasPlayServices();
   const response = await GoogleSignin.signIn();
   if (!isSuccessResponse(response)) return null; // user dismissed the sheet
