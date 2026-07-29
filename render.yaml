@@ -40,3 +40,8 @@ services:
       # Google sign-in: Web OAuth client ID (public — it ships in the app too).
       - key: GOOGLE_WEB_CLIENT_ID
         value: "266858166964-55u47a6jscb2agplvq33o3aveik086pd.apps.googleusercontent.com"
+      # Image storage: your Cloudinary URL (secret) — set in the dashboard.
+      # Unset = local disk (wiped on redeploy). Format:
+      # cloudinary://<api_key>:<api_secret>@<cloud_name>
+      - key: CLOUDINARY_URL
+        sync: false
