@@ -5,14 +5,18 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const cloudinary = require('cloudinary').v2;
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
 const PUBLIC_PATH = '/uploads';
 
-// The SDK auto-configures from the CLOUDINARY_URL env var
-// (cloudinary://<api_key>:<api_secret>@<cloud_name>). Present = use Cloudinary.
-const USE_CLOUDINARY = Boolean(process.env.CLOUDINARY_URL);
+// The SDK auto-configures from CLOUDINARY_URL
+// (cloudinary://<api_key>:<api_secret>@<cloud_name>). We require the protocol so
+// a malformed value falls back to disk instead of crashing the whole API — the
+// cloudinary package validates (and throws) eagerly on require.
+const USE_CLOUDINARY = /^cloudinary:\/\//i.test(process.env.CLOUDINARY_URL || '');
+if (process.env.CLOUDINARY_URL && !USE_CLOUDINARY) {
+  console.warn("[storage] CLOUDINARY_URL is set but doesn't start with 'cloudinary://' — ignoring it, using local disk.");
+}
 
 function ensureUploadDir() {
   if (!fs.existsSync(UPLOAD_DIR)) {
@@ -35,6 +39,10 @@ function extFromMime(mime) {
 }
 
 function uploadToCloudinary(buffer) {
+  // Lazy require: the cloudinary package validates CLOUDINARY_URL on import, so
+  // we only touch it once we've confirmed the protocol is valid (above). A bad
+  // value now fails the single upload, not the whole server's boot.
+  const cloudinary = require('cloudinary').v2;
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       { folder: 'wovnn', resource_type: 'image' },
