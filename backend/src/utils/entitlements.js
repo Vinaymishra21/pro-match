@@ -1,4 +1,4 @@
-const { FREE_WEEKLY_PROFESSION_UNLOCKS } = require('../config/monetization');
+const { FREE_WEEKLY_PROFESSION_UNLOCKS, CROSS_PROFESSION_FREE } = require('../config/monetization');
 
 // True if the user currently has an active Pro subscription.
 function isProActive(user) {
@@ -65,6 +65,9 @@ function getBoostState(user) {
 function canAccessProfession(user, profession) {
   if (!profession || profession === user.profession) {
     return { allowed: true, reason: 'own' };
+  }
+  if (CROSS_PROFESSION_FREE) {
+    return { allowed: true, reason: 'cold-start-free' };
   }
   if (isProActive(user)) {
     return { allowed: true, reason: 'pro' };

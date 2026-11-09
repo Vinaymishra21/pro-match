@@ -6,6 +6,7 @@ const { createToken, sanitizeUser } = require('../utils/auth');
 const { isIdentifierBanned } = require('../utils/identity');
 const { sendSms, DEV_MODE } = require('../utils/sms');
 const { sendEmail, DEV_MODE: EMAIL_DEV_MODE } = require('../utils/email');
+const { linkReferral } = require('../utils/referrals');
 
 // Verifies Google ID tokens against our Web OAuth client. Optional: if the env
 // var is unset, /auth/google returns 503 rather than crashing the server.
@@ -64,6 +65,7 @@ async function register(req, res) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash });
+  if (await linkReferral(user, req.body.referralCode)) await user.save();
 
   const token = createToken(user);
   // Fire off email verification (dev mode returns the code for testing).
@@ -175,6 +177,7 @@ async function verifyOtp(req, res) {
   if (!user) {
     isNewUser = true;
     user = await User.create({ name: 'New User', phone });
+    if (await linkReferral(user, req.body.referralCode)) await user.save();
   } else if (user.isDeactivated) {
     // Logging back in reactivates a deactivated account ("welcome back").
     user.isDeactivated = false;
@@ -229,6 +232,7 @@ async function googleAuth(req, res) {
     isNewUser = true;
     // Google already verified this email, so trust it.
     user = await User.create({ name: payload.name || 'New User', email: normalizedEmail, emailVerified: true });
+    if (await linkReferral(user, req.body.referralCode)) await user.save();
   } else if (user.isDeactivated) {
     user.isDeactivated = false;
     user.deactivatedAt = null;

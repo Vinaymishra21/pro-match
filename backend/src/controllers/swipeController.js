@@ -7,7 +7,8 @@ const { spendAllowanceOrCredits, refundAllowanceOrCredits } = require('../utils/
 const {
   SUPERLIKE_COST_CREDITS,
   FREE_WEEKLY_SUPERLIKES,
-  PRO_WEEKLY_SUPERLIKES
+  PRO_WEEKLY_SUPERLIKES,
+  CROSS_PROFESSION_FREE
 } = require('../config/monetization');
 
 async function upsertSwipe(req, res) {
@@ -45,7 +46,7 @@ async function upsertSwipe(req, res) {
   // for the decks the user can access (Pro, or unlocked this week) — this stops
   // a client from liking outside professions it never paid to explore.
   const crossProfession = target.profession !== me.profession;
-  if (crossProfession) {
+  if (crossProfession && !CROSS_PROFESSION_FREE) {
     const hasAccess =
       isProActive(me) || getWeeklyUnlockState(me).professions.includes(target.profession);
     if (!hasAccess) {

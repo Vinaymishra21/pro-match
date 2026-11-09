@@ -156,7 +156,19 @@ const userSchema = new Schema(
 
     // Active Boost/Spotlight window — while this is in the future the user is
     // floated to the front of other people's decks.
-    boostExpiresAt: { type: Date, default: null }
+    boostExpiresAt: { type: Date, default: null },
+
+    // --- Cold-start growth (referrals + welcome boost) --------------------
+    // This user's own shareable invite code (generated lazily on first need).
+    referralCode: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
+    // Who invited this user (set once at signup if they entered a code).
+    referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    // Guards the one-time referral payout (granted when this user completes
+    // their profile, so an empty throwaway account never earns a referrer credits).
+    referralRewarded: { type: Boolean, default: false },
+    // Guards the one-time welcome boost (granted when the profile first becomes
+    // discoverable, so the boost window isn't wasted during onboarding).
+    welcomeBoostGranted: { type: Boolean, default: false }
   },
   { timestamps: true, toJSON, toObject: toJSON }
 );

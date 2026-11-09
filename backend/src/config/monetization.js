@@ -11,6 +11,11 @@ module.exports = {
   PRO_PERIOD_DAYS: 30,
 
   // Cross-profession discovery (the USP funnel)
+  // Cold-start switch: while true, browsing/liking ANY profession is free and
+  // unlimited (empty-deck feeling kills a new app). Flip to false per the
+  // swipe-limits logic once a city has density, and the weekly-unlock paywall
+  // below comes back exactly as built. ponytail: single toggle, reversible.
+  CROSS_PROFESSION_FREE: true,
   FREE_WEEKLY_PROFESSION_UNLOCKS: 1, // free users may open 1 other-profession deck per week (2 total incl. their own)
 
   // Credits wallet — 1 credit = ₹1. A spot-reveal costs 10 credits (≈ ₹10).
@@ -36,5 +41,16 @@ module.exports = {
   BOOST_COST_CREDITS: 30,
   BOOST_DURATION_MINUTES: 30,
   FREE_WEEKLY_BOOSTS: 0,
-  PRO_WEEKLY_BOOSTS: 1
+  PRO_WEEKLY_BOOSTS: 1,
+
+  // --- Cold-start growth ---------------------------------------------------
+  // Welcome boost: every new user is floated to the front of decks (reuses the
+  // Boost float) for their first few days once their profile is discoverable,
+  // so they get seen and matched early instead of landing in a dead deck.
+  WELCOME_BOOST_DAYS: 3,
+
+  // Referral: when an invited user completes their profile, BOTH sides get
+  // credits. Rewarding at completion (not raw signup) blocks throwaway-account
+  // farming. 50 credits ≈ ₹50 ≈ 2–3 spot-reveals.
+  REFERRAL_REWARD_CREDITS: 50
 };

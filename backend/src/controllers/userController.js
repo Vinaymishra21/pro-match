@@ -3,6 +3,8 @@ const { sanitizeUser } = require('../utils/auth');
 const { toWorld, verifyMethod } = require('../config/professions');
 const { scanFields, describe } = require('../utils/contentFilter');
 const { recordSpamStrike } = require('../utils/moderation');
+const { ensureReferralCode, onProfileComplete } = require('../utils/referrals');
+const { REFERRAL_REWARD_CREDITS } = require('../config/monetization');
 
 async function getMe(req, res) {
   const user = await User.findById(req.auth.id);
@@ -332,6 +334,10 @@ async function updateProfile(req, res) {
     user.photos = cleaned;
   }
 
+  // Cold-start growth: grant the welcome boost + referral payout the first time
+  // this profile becomes discoverable (has a photo + age). Idempotent.
+  await onProfileComplete(user);
+
   await user.save();
   return res.json({ user: sanitizeUser(user) });
 }
@@ -387,12 +393,30 @@ async function deleteAccount(req, res) {
   return res.json({ ok: true });
 }
 
+// GET /users/referral — this user's invite code + a ready-to-share message and
+// how many people they've successfully referred.
+async function getReferral(req, res) {
+  const user = await User.findById(req.auth.id);
+  if (!user) {
+    return res.status(404).json({ message: 'User not found' });
+  }
+  const code = await ensureReferralCode(user);
+  const referredCount = await User.countDocuments({ referredBy: user.id, referralRewarded: true });
+  return res.json({
+    code,
+    rewardCredits: REFERRAL_REWARD_CREDITS,
+    referredCount,
+    shareText: `Join me on Wovnn — dating for verified professionals. Use my code ${code} and we both get ${REFERRAL_REWARD_CREDITS} credits.`
+  });
+}
+
 module.exports = {
   getMe,
   updatePushToken,
   updateProfession,
   verifyProfession,
   updateProfile,
+  getReferral,
   deactivateAccount,
   reactivateAccount,
   deleteAccount

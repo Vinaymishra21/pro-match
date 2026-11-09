@@ -6,6 +6,7 @@ const {
   updateProfession,
   verifyProfession,
   updateProfile,
+  getReferral,
   deactivateAccount,
   reactivateAccount,
   deleteAccount
@@ -18,6 +19,7 @@ router.patch('/push-token', authGuard, updatePushToken);
 router.patch('/profession', authGuard, updateProfession);
 router.post('/verify-profession', authGuard, verifyProfession);
 router.patch('/me', authGuard, updateProfile);
+router.get('/referral', authGuard, getReferral);
 router.post('/deactivate', authGuard, deactivateAccount);
 router.post('/reactivate', authGuard, reactivateAccount);
 router.delete('/me', authGuard, deleteAccount);
