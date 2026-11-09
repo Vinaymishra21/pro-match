@@ -410,6 +410,21 @@ async function getReferral(req, res) {
   });
 }
 
+// PATCH /users/safety — toggle the opt-in safety controls (verified-only inbox,
+// message-first). Only the booleans sent are changed.
+async function updateSafety(req, res) {
+  const user = await User.findById(req.auth.id);
+  if (!user) {
+    return res.status(404).json({ message: 'User not found' });
+  }
+  if (!user.safety) user.safety = {};
+  const { verifiedOnlyMessages, messageFirst } = req.body;
+  if (typeof verifiedOnlyMessages === 'boolean') user.safety.verifiedOnlyMessages = verifiedOnlyMessages;
+  if (typeof messageFirst === 'boolean') user.safety.messageFirst = messageFirst;
+  await user.save();
+  return res.json({ safety: user.safety });
+}
+
 module.exports = {
   getMe,
   updatePushToken,
@@ -417,6 +432,7 @@ module.exports = {
   verifyProfession,
   updateProfile,
   getReferral,
+  updateSafety,
   deactivateAccount,
   reactivateAccount,
   deleteAccount

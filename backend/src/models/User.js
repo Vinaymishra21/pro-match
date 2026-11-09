@@ -93,6 +93,15 @@ const userSchema = new Schema(
     // intent but hides BOTH ways (neither sees the other in discovery/matches).
     blockedUsers: { type: [{ type: Schema.Types.ObjectId, ref: 'User' }], default: [] },
 
+    // Opt-in safety controls (default off — users turn them on in Settings).
+    //  - verifiedOnlyMessages: only profession-verified users may message me.
+    //  - messageFirst: in my matches, the other person can't open the chat until
+    //    I send the first message (Bumble-style; lets women control first contact).
+    safety: {
+      verifiedOnlyMessages: { type: Boolean, default: false },
+      messageFirst: { type: Boolean, default: false }
+    },
+
     // Account state: deactivated accounts are hidden everywhere but recoverable
     // (logging back in reactivates). Deletion is a separate, permanent action.
     isDeactivated: { type: Boolean, default: false, index: true },

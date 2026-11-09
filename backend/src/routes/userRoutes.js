@@ -7,6 +7,7 @@ const {
   verifyProfession,
   updateProfile,
   getReferral,
+  updateSafety,
   deactivateAccount,
   reactivateAccount,
   deleteAccount
@@ -20,6 +21,7 @@ router.patch('/profession', authGuard, updateProfession);
 router.post('/verify-profession', authGuard, verifyProfession);
 router.patch('/me', authGuard, updateProfile);
 router.get('/referral', authGuard, getReferral);
+router.patch('/safety', authGuard, updateSafety);
 router.post('/deactivate', authGuard, deactivateAccount);
 router.post('/reactivate', authGuard, reactivateAccount);
 router.delete('/me', authGuard, deleteAccount);

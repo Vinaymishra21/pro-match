@@ -5,6 +5,7 @@ const { publicProfile } = require('../utils/auth');
 const { isProActive } = require('../utils/entitlements');
 const { scanText, describe } = require('../utils/contentFilter');
 const { recordSpamStrike } = require('../utils/moderation');
+const { CROSS_PROFESSION_FREE } = require('../config/monetization');
 
 function isParticipant(match, userId) {
   return (
@@ -21,7 +22,10 @@ async function ensureChatAllowed(match, userId, res) {
     res.status(403).json({ message: 'This conversation is no longer available.', code: 'MATCH_ENDED' });
     return false;
   }
-  if (!match.crossProfession) {
+  // During cold-start, cross-profession chat is free too (matching it to the
+  // free browsing/liking) so matches never dead-end at a paywall. Flip
+  // CROSS_PROFESSION_FREE off and the Pro-to-chat gate returns.
+  if (!match.crossProfession || CROSS_PROFESSION_FREE) {
     return true;
   }
   const user = await User.findById(userId);
@@ -138,6 +142,33 @@ async function sendMessage(req, res) {
     return undefined;
   }
 
+  // Safety gates (opt-in by the recipient). Load both parties once; reused below
+  // for the push notification too.
+  const recipientId = String(match.userA) === String(userId) ? match.userB : match.userA;
+  const [sender, recipient] = await Promise.all([
+    User.findById(userId),
+    User.findById(recipientId)
+  ]);
+
+  // Verified-only inbox: unverified senders can't message a user who requires it.
+  if (recipient?.safety?.verifiedOnlyMessages && !sender?.professionVerified) {
+    return res.status(403).json({
+      message: 'This person only accepts messages from verified professionals. Get verified to reach them.',
+      code: 'VERIFIED_ONLY'
+    });
+  }
+
+  // Message-first: if the recipient reserved the first move, the other side can't
+  // open the chat. Tie-break: if the sender also has it on, let either start
+  // (avoids a mutual deadlock). "First message" = no messages exchanged yet.
+  const firstMessage = !match.lastMessageAt;
+  if (firstMessage && recipient?.safety?.messageFirst && !sender?.safety?.messageFirst) {
+    return res.status(403).json({
+      message: 'They’ve chosen to send the first message. Hang tight — only they can open this chat.',
+      code: 'THEY_MESSAGE_FIRST'
+    });
+  }
+
   const message = await Message.create({
     matchId,
     senderId: userId,
@@ -152,22 +183,19 @@ async function sendMessage(req, res) {
   emitNewMessage(matchId, payload);
 
   // Push-notify the recipient (fire-and-forget; never blocks the response).
-  const recipientId = String(match.userA) === String(userId) ? match.userB : match.userA;
-
+  // Reuses sender/recipient loaded for the safety gates above.
   // Live unread-badge bump — reaches the recipient even if they aren't in this
   // chat room (personal user room), so the Matches tab badge updates instantly.
   emitToUser(recipientId, 'unread:bump', { matchId: String(matchId) });
-  Promise.all([User.findById(recipientId), User.findById(userId)])
-    .then(([recipient, sender]) => {
-      if (recipient?.pushToken) {
-        return sendPush(recipient.pushToken, {
-          title: sender?.name || 'New message',
-          body: text.trim().slice(0, 120),
-          data: { type: 'message', matchId: String(matchId) }
-        });
-      }
-    })
-    .catch((err) => console.warn('message push failed:', err.message));
+  if (recipient?.pushToken) {
+    Promise.resolve(
+      sendPush(recipient.pushToken, {
+        title: sender?.name || 'New message',
+        body: text.trim().slice(0, 120),
+        data: { type: 'message', matchId: String(matchId) }
+      })
+    ).catch((err) => console.warn('message push failed:', err.message));
+  }
 
   return res.status(201).json({ message: payload });
 }
