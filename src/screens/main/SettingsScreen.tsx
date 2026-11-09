@@ -158,6 +158,23 @@ export function SettingsScreen({ navigation }: Props) {
           <Text style={styles.segmentHint}>System follows your device setting</Text>
         </View>
 
+        <Text style={styles.sectionTitle}>Safety & invites</Text>
+        <View style={styles.card}>
+          <Row
+            label="Safety Center"
+            sublabel="Verification, who can message you, safety tips"
+            onPress={() => navigation.navigate('SafetyCenter')}
+            styles={styles}
+          />
+          <Row
+            label="Invite friends"
+            sublabel="Share your code — you both get credits"
+            onPress={() => navigation.navigate('Referral')}
+            last
+            styles={styles}
+          />
+        </View>
+
         <Text style={styles.sectionTitle}>Account</Text>
         <View style={styles.card}>
           <Row label="Log out" onPress={confirmLogout} styles={styles} />

@@ -44,6 +44,22 @@ export interface User {
   professionLoveLevel?: string;
   firstDateIdea?: string;
   weekendVibe?: string;
+  safety?: SafetySettings;
+  referralCode?: string;
+}
+
+// Opt-in safety controls (mirrors the backend user.safety subdoc).
+export interface SafetySettings {
+  verifiedOnlyMessages?: boolean;
+  messageFirst?: boolean;
+}
+
+// GET /users/referral payload.
+export interface ReferralInfo {
+  code: string;
+  rewardCredits: number;
+  referredCount: number;
+  shareText: string;
 }
 
 export interface ProfileForm {
@@ -326,6 +342,8 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateLocalUser: (nextUser: User | null) => Promise<void>;
+  // Stash an invite code entered before signup; attached to the next signup.
+  setPendingReferral: (code: string) => Promise<void>;
   deactivateAccount: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -367,4 +385,6 @@ export type RootStackParamList = {
       }
     | undefined;
   Settings: undefined;
+  Referral: undefined;
+  SafetyCenter: undefined;
 };

@@ -18,16 +18,18 @@ import type {
   OtpRequestResponse,
   OtpVerifyResponse,
   ProfileForm,
+  ReferralInfo,
   RevealResponse,
+  SafetySettings,
   SwipeAction,
   SwipeResponse,
   User
 } from '../types';
 
-export function register(payload: AuthPayload) {
+export function register(payload: AuthPayload, referralCode?: string) {
   return apiRequest<AuthResponse>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ ...payload, referralCode })
   });
 }
 
@@ -71,22 +73,34 @@ export function resendEmailVerification(token: string) {
   );
 }
 
-export function verifyOtp(phone: string, code: string) {
+export function verifyOtp(phone: string, code: string, referralCode?: string) {
   return apiRequest<OtpVerifyResponse>('/auth/otp/verify', {
     method: 'POST',
-    body: JSON.stringify({ phone, code })
+    body: JSON.stringify({ phone, code, referralCode })
   });
 }
 
-export function googleSignIn(idToken: string) {
+export function googleSignIn(idToken: string, referralCode?: string) {
   return apiRequest<OtpVerifyResponse>('/auth/google', {
     method: 'POST',
-    body: JSON.stringify({ idToken })
+    body: JSON.stringify({ idToken, referralCode })
   });
 }
 
 export function getMe(token: string) {
   return apiRequest<{ user: User }>('/users/me', { method: 'GET' }, token);
+}
+
+export function getReferral(token: string) {
+  return apiRequest<ReferralInfo>('/users/referral', { method: 'GET' }, token);
+}
+
+export function updateSafety(payload: SafetySettings, token: string) {
+  return apiRequest<{ safety: SafetySettings }>(
+    '/users/safety',
+    { method: 'PATCH', body: JSON.stringify(payload) },
+    token
+  );
 }
 
 // Uploads a local image (file:// URI from the picker) as multipart/form-data

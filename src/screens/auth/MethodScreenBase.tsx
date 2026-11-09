@@ -1,4 +1,5 @@
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AuthShell, BackButton, Eyebrow } from '../../components/auth/AuthKit';
 import { HeroCarousel } from '../../components/auth/HeroCarousel';
@@ -16,10 +17,12 @@ export function MethodScreenBase({
   navigation: any;
   mode: 'register' | 'login';
 }) {
-  const { devBypass, googleSignIn } = useAuth();
+  const { devBypass, googleSignIn, setPendingReferral } = useAuth();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const isRegister = mode === 'register';
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
 
   async function handleGoogle() {
     if (DEV_BYPASS_AUTH) {
@@ -94,6 +97,32 @@ export function MethodScreenBase({
             {isRegister ? ' Sign in' : ' Create one'}
           </Text>
         </View>
+
+        {isRegister ? (
+          <View style={styles.inviteWrap}>
+            {showInvite ? (
+              <TextInput
+                style={styles.inviteInput}
+                placeholder="Invite code (optional)"
+                placeholderTextColor={colors.textFaint}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={10}
+                value={inviteCode}
+                onChangeText={(t) => {
+                  const up = t.toUpperCase();
+                  setInviteCode(up);
+                  // Stashed now; attached to whichever signup method they pick.
+                  setPendingReferral(up);
+                }}
+              />
+            ) : (
+              <Text style={styles.inviteLink} onPress={() => setShowInvite(true)}>
+                Have an invite code?
+              </Text>
+            )}
+          </View>
+        ) : null}
       </View>
     </AuthShell>
   );
@@ -180,5 +209,21 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
     emailLabel: { color: c.text, fontSize: 15, fontWeight: '700' },
     switchRow: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.sm },
     switchText: { color: c.textMuted, fontSize: 14 },
-    switchAction: { color: c.brandText, fontSize: 14, fontWeight: '800' }
+    switchAction: { color: c.brandText, fontSize: 14, fontWeight: '800' },
+    inviteWrap: { alignItems: 'center', marginTop: spacing.sm },
+    inviteLink: { color: c.textFaint, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
+    inviteInput: {
+      alignSelf: 'stretch',
+      height: 48,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: mode === 'dark' ? 'rgba(28,21,40,0.55)' : 'rgba(255,253,251,0.55)',
+      paddingHorizontal: spacing.md,
+      color: c.text,
+      fontSize: 15,
+      fontWeight: '700',
+      letterSpacing: 2,
+      textAlign: 'center'
+    }
   });

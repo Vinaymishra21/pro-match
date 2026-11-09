@@ -8,6 +8,8 @@ import { AuthNavigator } from './AuthNavigator';
 import { ChatScreen } from '../screens/chat/ChatScreen';
 import { PaywallScreen } from '../screens/billing/PaywallScreen';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { ReferralScreen } from '../screens/main/ReferralScreen';
+import { SafetyCenterScreen } from '../screens/main/SafetyCenterScreen';
 import { useTheme } from '../theme/ThemeProvider';
 import type { RootStackParamList } from '../types';
 
@@ -50,6 +52,8 @@ export function RootNavigator() {
             options={{ presentation: 'modal' }}
           />
           <Stack.Screen name="Settings" component={SettingsScreen} />
+          <Stack.Screen name="Referral" component={ReferralScreen} />
+          <Stack.Screen name="SafetyCenter" component={SafetyCenterScreen} />
         </>
       )}
     </Stack.Navigator>

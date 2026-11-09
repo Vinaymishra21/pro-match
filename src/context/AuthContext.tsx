@@ -20,6 +20,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const TOKEN_KEY = 'pro_match_token';
 const USER_KEY = 'pro_match_user';
+// An invite code typed before signup; attached to whichever signup path runs.
+const PENDING_REFERRAL_KEY = 'pro_match_pending_referral';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState('');
@@ -76,13 +78,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     registerForPushNotifications(payload.token);
   }, []);
 
+  // Invite-code plumbing: the signup screen stashes a code here; each signup
+  // path reads it, attaches it, and clears it on success.
+  const readPendingReferral = useCallback(async () => {
+    try {
+      return (await AsyncStorage.getItem(PENDING_REFERRAL_KEY)) || undefined;
+    } catch {
+      return undefined;
+    }
+  }, []);
+
+  const setPendingReferral = useCallback(async (code: string) => {
+    const trimmed = code.trim().toUpperCase();
+    if (trimmed) {
+      await AsyncStorage.setItem(PENDING_REFERRAL_KEY, trimmed);
+    } else {
+      await AsyncStorage.removeItem(PENDING_REFERRAL_KEY);
+    }
+  }, []);
+
+  const clearPendingReferral = () => AsyncStorage.removeItem(PENDING_REFERRAL_KEY).catch(() => {});
+
   const signUp = useCallback(
     async (payload: AuthPayload) => {
-      const response = await register(payload);
+      const referralCode = await readPendingReferral();
+      const response = await register(payload, referralCode);
       await onAuthSuccess(response);
+      clearPendingReferral();
       return response.user;
     },
-    [onAuthSuccess]
+    [onAuthSuccess, readPendingReferral]
   );
 
   const signIn = useCallback(
@@ -101,11 +126,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyOtp = useCallback(
     async (phone: string, code: string) => {
-      const response = await verifyOtpApi(phone, code);
+      const referralCode = await readPendingReferral();
+      const response = await verifyOtpApi(phone, code, referralCode);
       await onAuthSuccess(response);
+      clearPendingReferral();
       return response.user;
     },
-    [onAuthSuccess]
+    [onAuthSuccess, readPendingReferral]
   );
 
   // Native Google Sign-In: get an ID token, exchange it for our session.
@@ -113,10 +140,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const googleSignIn = useCallback(async () => {
     const idToken = await signInWithGoogle();
     if (!idToken) return null;
-    const response = await googleSignInApi(idToken);
+    const referralCode = await readPendingReferral();
+    const response = await googleSignInApi(idToken, referralCode);
     await onAuthSuccess(response);
+    clearPendingReferral();
     return response.user;
-  }, [onAuthSuccess]);
+  }, [onAuthSuccess, readPendingReferral]);
 
   // Dev-only shortcut: runs the real OTP flow against the backend dev code so
   // we end up with a valid token and a real user record.
@@ -202,6 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       refreshUser,
       updateLocalUser,
+      setPendingReferral,
       deactivateAccount,
       deleteAccount
     }),
@@ -218,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       refreshUser,
       updateLocalUser,
+      setPendingReferral,
       deactivateAccount,
       deleteAccount
     ]
