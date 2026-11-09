@@ -45,16 +45,19 @@ function uploadToCloudinary(buffer) {
   const cloudinary = require('cloudinary').v2;
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: 'wovnn', resource_type: 'image' },
-      (err, result) => (err ? reject(err) : resolve(result.secure_url))
+      // phash:true asks Cloudinary for a perceptual hash so we can catch
+      // re-encoded / cropped stolen photos, not just byte-identical ones.
+      { folder: 'wovnn', resource_type: 'image', phash: true },
+      (err, result) => (err ? reject(err) : resolve({ ref: result.secure_url, phash: result.phash || null }))
     );
     stream.end(buffer);
   });
 }
 
-// Stores an image buffer and returns a ref: a full Cloudinary URL, or a local
-// filename. ponytail: no server-side resize yet — add Cloudinary transform
-// options here if bandwidth/cost matters.
+// Stores an image buffer and returns { ref, phash }: ref is a full Cloudinary
+// URL or a local filename; phash is the perceptual hash (Cloudinary only — null
+// on local disk, which has no image lib). ponytail: no server-side resize yet —
+// add Cloudinary transform options above if bandwidth/cost matters.
 async function saveBuffer(buffer, mime) {
   if (USE_CLOUDINARY) {
     return uploadToCloudinary(buffer);
@@ -62,7 +65,7 @@ async function saveBuffer(buffer, mime) {
   ensureUploadDir();
   const filename = `${crypto.randomBytes(16).toString('hex')}${extFromMime(mime)}`;
   await fs.promises.writeFile(path.join(UPLOAD_DIR, filename), buffer);
-  return filename;
+  return { ref: filename, phash: null };
 }
 
 module.exports = { UPLOAD_DIR, PUBLIC_PATH, ensureUploadDir, publicUrl, saveBuffer };

@@ -10,7 +10,11 @@ const { Schema } = mongoose;
 const photoHashSchema = new Schema(
   {
     hash: { type: String, required: true, index: true },
-    user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true }
+    user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    // Cloudinary perceptual hash (hex). Null on local-disk uploads (no image
+    // lib). Enables near-duplicate (re-encoded/cropped) detection via Hamming
+    // distance, beyond the exact-byte `hash` above.
+    phash: { type: String, default: null }
   },
   { timestamps: true }
 );
