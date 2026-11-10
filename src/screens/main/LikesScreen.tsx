@@ -487,7 +487,7 @@ const makeStyles = (c: ThemeColors) =>
     mysteryEmoji: { fontSize: 64, opacity: 0.5 },
     avatarLetter: { fontSize: 56, fontWeight: '900', color: 'rgba(255,255,255,0.85)' },
     lockOverlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
       padding: spacing.sm

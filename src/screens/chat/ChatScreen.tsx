@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -55,7 +55,7 @@ export function ChatScreen({ route, navigation }: Props) {
   const [otherOnline, setOtherOnline] = useState(false);
   const [otherLastSeen, setOtherLastSeen] = useState<string | null>(null);
   const listRef = useRef<FlatList<MessageRecord>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   // Only auto-scroll to the bottom for NEW messages, never when prepending history.
   const pendingScrollEnd = useRef(false);
   // Timers: auto-clear a stale "typing" flag, and debounce my own typing-stop.

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthShell, BackButton, Eyebrow, NextFab, useAuthText } from '../../components/auth/AuthKit';
@@ -21,7 +21,7 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const canContinue = useMemo(() => otp.trim().length >= 4 && !isSubmitting, [otp, isSubmitting]);
 

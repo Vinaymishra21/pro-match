@@ -86,7 +86,7 @@ export function HeroCarousel({
 
 const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
-    imgBase: { ...StyleSheet.absoluteFillObject, backgroundColor: c.card },
+    imgBase: { ...StyleSheet.absoluteFill, backgroundColor: c.card },
     dots: { position: 'absolute', top: 14, alignSelf: 'center', flexDirection: 'row', gap: 6, zIndex: 5 },
     dot: {
       width: 6,

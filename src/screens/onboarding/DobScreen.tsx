@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { FieldLabel, useAuthText } from '../../components/auth/AuthKit';
 import { OnboardingScaffold } from './OnboardingScaffold';
@@ -31,8 +31,8 @@ export function DobScreen({ navigation }: any) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const monthRef = useRef<TextInput>(null);
-  const yearRef = useRef<TextInput>(null);
+  const monthRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const yearRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const date = buildDate(day, month, year);
   const age = date ? ageFromDob(date) : null;

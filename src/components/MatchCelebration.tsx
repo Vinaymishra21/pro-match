@@ -264,7 +264,7 @@ const GLOW = AV * 1.8;
 // heart reads from the palette, and c.primary is identical in light and dark.
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   kicker: { ...typography.eyebrow, color: 'rgba(255,255,255,0.85)', marginBottom: spacing.sm },
   kickerSuper: { color: SUPER_GOLD_TEXT },
   titlePill: { paddingHorizontal: 26, paddingVertical: 10, borderRadius: 999 },

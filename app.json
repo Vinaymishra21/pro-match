@@ -24,7 +24,8 @@
           "locationWhenInUsePermission": "Wovnn uses your location to show you people nearby."
         }
       ],
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "expo-status-bar"
     ],
     "ios": {
       "supportsTablet": true,
@@ -39,7 +40,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0E0B14"
       },
-      "edgeToEdgeEnabled": true,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",
