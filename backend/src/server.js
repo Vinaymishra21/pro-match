@@ -22,6 +22,7 @@ const messageRoutes = require('./routes/messageRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const likesRoutes = require('./routes/likesRoutes');
 const billingRoutes = require('./routes/billingRoutes');
+const presaleRoutes = require('./routes/presaleRoutes');
 const boostRoutes = require('./routes/boostRoutes');
 const safetyRoutes = require('./routes/safetyRoutes');
 const adminRoutes = require('./routes/adminRoutes');
@@ -35,6 +36,10 @@ const port = process.env.PORT || 4000;
 app.set('trust proxy', 1);
 
 app.use(cors());
+// Razorpay webhook signatures are computed over the exact raw bytes, so this
+// path must get a raw Buffer BEFORE the global JSON parser consumes the body
+// (express.json skips bodies that are already parsed).
+app.use('/billing/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
 
@@ -63,6 +68,7 @@ app.use('/messages', messageRoutes);
 app.use('/uploads', uploadRoutes);
 app.use('/likes', likesRoutes);
 app.use('/billing', billingRoutes);
+app.use('/presale', presaleRoutes);
 app.use('/boost', boostRoutes);
 app.use('/safety', safetyRoutes);
 app.use('/admin', adminRoutes);

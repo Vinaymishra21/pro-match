@@ -52,5 +52,18 @@ module.exports = {
   // Referral: when an invited user completes their profile, BOTH sides get
   // credits. Rewarding at completion (not raw signup) blocks throwaway-account
   // farming. 50 credits ≈ ₹50 ≈ 2–3 spot-reveals.
-  REFERRAL_REWARD_CREDITS: 50
+  REFERRAL_REWARD_CREDITS: 50,
+
+  // --- Pre-launch "Founding pass" (sold on the website) ----------------------
+  // Pay now at a discount; the Pro period starts the first time that phone
+  // number logs in to the app (not at payment — no burning Pro before launch).
+  // Set active:false to close sales. Each pre-order stores its own proDays, so
+  // changing these later never alters what someone already bought.
+  PRESALE: {
+    active: true,
+    priceInr: 149,
+    originalInr: 299, // = monthly Pro, shown struck through (50% off)
+    proDays: 30,
+    seats: 500 // scarcity cap; paid + claimed pre-orders count against it
+  }
 };

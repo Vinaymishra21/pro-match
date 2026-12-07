@@ -14,5 +14,6 @@ module.exports = {
   ProcessedPayment: require('./ProcessedPayment'),
   VerificationRequest: require('./VerificationRequest'),
   BannedIdentity: require('./BannedIdentity'),
-  PhotoHash: require('./PhotoHash')
+  PhotoHash: require('./PhotoHash'),
+  PreOrder: require('./PreOrder')
 };

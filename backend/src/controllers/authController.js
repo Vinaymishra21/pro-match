@@ -7,6 +7,7 @@ const { isIdentifierBanned } = require('../utils/identity');
 const { sendSms, DEV_MODE } = require('../utils/sms');
 const { sendEmail, DEV_MODE: EMAIL_DEV_MODE } = require('../utils/email');
 const { linkReferral } = require('../utils/referrals');
+const { claimPresale } = require('../utils/presale');
 
 // Verifies Google ID tokens against our Web OAuth client. Optional: if the env
 // var is unset, /auth/google returns 503 rather than crashing the server.
@@ -185,8 +186,11 @@ async function verifyOtp(req, res) {
     await user.save();
   }
 
+  // Founding pass bought on the website for this number → Pro starts now.
+  const presaleProDays = await claimPresale(user);
+
   const token = createToken(user);
-  return res.json({ token, user: sanitizeUser(user), isNewUser });
+  return res.json({ token, user: sanitizeUser(user), isNewUser, presaleProDays });
 }
 
 // ---------- Google (ID token) ----------

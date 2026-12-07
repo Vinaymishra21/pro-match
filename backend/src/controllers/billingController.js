@@ -3,6 +3,7 @@ const { sanitizeUser } = require('../utils/auth');
 const { isProActive } = require('../utils/entitlements');
 const { grantPro, grantCredits } = require('../utils/grants');
 const payments = require('../utils/payments');
+const { markPresalePaid, markPresaleRefunded } = require('../utils/presale');
 const {
   PRO_PLANS,
   CREDIT_PACKS,
@@ -297,9 +298,20 @@ async function webhook(req, res) {
     return res.status(400).json({ message: 'Invalid payload' });
   }
 
+  // Website Founding-pass payments (no app account yet) — keyed by order id.
+  const paymentEntity = event.payload?.payment?.entity || {};
+  if (event.event === 'payment.captured' && paymentEntity.notes?.type === 'presale') {
+    await markPresalePaid({ orderId: paymentEntity.order_id, paymentId: paymentEntity.id });
+    return res.json({ received: true });
+  }
+  if (event.event === 'refund.processed') {
+    await markPresaleRefunded(event.payload?.refund?.entity?.payment_id);
+    return res.json({ received: true });
+  }
+
   // Grant on successful payment capture using the notes we attached at order time.
   if (event.event === 'payment.captured') {
-    const entity = event.payload?.payment?.entity || {};
+    const entity = paymentEntity;
     const notes = entity.notes || {};
     const user = notes.userId ? await User.findById(notes.userId) : null;
     if (user && notes.type) {
