@@ -19,7 +19,7 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: "20.18.0"
+        value: "26.14.0"
       - key: NODE_ENV
         value: production
       # Render generates a strong random secret once (fails-fast env check is happy).

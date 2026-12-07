@@ -12,7 +12,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pro-match-h01y.onrender.com",
         "EXPO_PUBLIC_DEV_BYPASS_AUTH": "false"
-      }
+      },
+      "node": "26.14.0"
     },
     "production": {
       "channel": "production",
@@ -21,7 +22,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pro-match-h01y.onrender.com"
-      }
+      },
+      "node": "26.14.0"
     }
   }
 }
