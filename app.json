@@ -25,7 +25,8 @@
         }
       ],
       "@react-native-google-signin/google-signin",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-image"
     ],
     "ios": {
       "supportsTablet": true,
