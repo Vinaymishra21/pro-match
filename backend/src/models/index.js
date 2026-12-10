@@ -15,5 +15,6 @@ module.exports = {
   VerificationRequest: require('./VerificationRequest'),
   BannedIdentity: require('./BannedIdentity'),
   PhotoHash: require('./PhotoHash'),
-  PreOrder: require('./PreOrder')
+  PreOrder: require('./PreOrder'),
+  WaitlistEntry: require('./WaitlistEntry')
 };
