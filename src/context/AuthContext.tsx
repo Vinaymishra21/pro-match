@@ -37,27 +37,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ]);
 
         if (storedToken && storedUser) {
-          // Optimistically restore the cached session for a fast launch...
+          // Restore the cached session and open the app immediately — don't hold
+          // the splash on a network round trip (or a sleeping server).
           setToken(storedToken);
           setUser(JSON.parse(storedUser));
+          setIsLoading(false);
 
-          try {
-            const fresh = await getMe(storedToken);
-            setUser(fresh.user);
-            await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh.user));
-            // Refresh push registration for the restored session.
-            registerForPushNotifications(storedToken);
-          } catch (validateError) {
-            // ...but if the stored token is rejected (invalid/expired/banned),
-            // fully clear the session (state + storage) so the user lands on
-            // login instead of hitting "Invalid token" everywhere. A NETWORK
-            // error is NOT a rejection — keep the cached session so offline works.
-            if (validateError instanceof ApiError && (validateError.status === 401 || validateError.status === 403)) {
-              setToken('');
-              setUser(null);
-              await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
-            }
-          }
+          // Revalidate in the background.
+          getMe(storedToken)
+            .then(async (fresh) => {
+              setUser(fresh.user);
+              await AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh.user));
+              registerForPushNotifications(storedToken);
+            })
+            .catch(async (validateError) => {
+              // A rejected token (invalid/expired/banned) signs out so the user
+              // lands on login. A NETWORK error is NOT a rejection — keep the
+              // cached session so offline works.
+              if (validateError instanceof ApiError && (validateError.status === 401 || validateError.status === 403)) {
+                setToken('');
+                setUser(null);
+                await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
+              }
+            });
         }
       } catch (error) {
         await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);

@@ -1,5 +1,5 @@
 const { User, Swipe, Reveal } = require('../models');
-const { publicProfile } = require('../utils/auth');
+const { publicProfile, PUBLIC_PROFILE_FIELDS } = require('../utils/auth');
 const { isProActive } = require('../utils/entitlements');
 const { REVEAL_COST_CREDITS } = require('../config/monetization');
 
@@ -19,7 +19,7 @@ function blurredCard(likerUser, crossProfession, superLike = false) {
     superLike,
     // Coarse hint only — no name, no photos.
     teaser: superLike
-      ? `⭐ ${articleFor(profession)} ${profession} Super Liked you`
+      ? `${articleFor(profession)} ${profession} Super Liked you`
       : `${articleFor(profession)} ${profession} liked you`
   };
 }
@@ -43,18 +43,20 @@ async function getIncomingLikes(req, res) {
     return res.status(404).json({ message: 'User not found' });
   }
 
-  // Likes received.
-  const incoming = await Swipe.find({ toUserId: me.id, action: 'like' }).sort({ createdAt: -1 });
-
-  // Exclude people I've already liked back (those are matches, not pending likes).
-  const myLikes = await Swipe.find({ fromUserId: me.id, action: 'like' }).select('toUserId');
+  // Likes received, the people I've liked (those are matches, not pending likes)
+  // and my spot-reveals — independent, so fetched in parallel.
+  const pro = isProActive(me);
+  const [incoming, myLikes, revealedRows] = await Promise.all([
+    Swipe.find({ toUserId: me.id, action: 'like' })
+      .select('fromUserId superLike crossProfession createdAt')
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean(),
+    Swipe.find({ fromUserId: me.id, action: 'like' }).select('toUserId').lean(),
+    pro ? [] : Reveal.find({ userId: me.id }).select('likerId').lean()
+  ]);
   const likedBack = new Set(myLikes.map((s) => String(s.toUserId)));
   const pending = incoming.filter((s) => !likedBack.has(String(s.fromUserId)));
-
-  const pro = isProActive(me);
-  const revealedRows = pro
-    ? []
-    : await Reveal.find({ userId: me.id }).select('likerId');
   const revealedSet = new Set(revealedRows.map((r) => String(r.likerId)));
 
   const likerIds = pending.map((s) => s.fromUserId);
@@ -65,7 +67,7 @@ async function getIncomingLikes(req, res) {
     isBanned: { $ne: true },
     isShadowBanned: { $ne: true },
     isDeactivated: { $ne: true }
-  });
+  }).select(PUBLIC_PROFILE_FIELDS.filter((f) => f !== 'id').join(' '));
   const likerMap = new Map(likers.map((u) => [String(u.id), u]));
 
   // Super Likes float to the top of the list; within each group, newest first

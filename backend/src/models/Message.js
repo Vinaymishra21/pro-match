@@ -21,4 +21,8 @@ const messageSchema = new Schema(
   { timestamps: true, toJSON, toObject: toJSON }
 );
 
+// Chat history pages (newest first per match) and unread counts per match.
+messageSchema.index({ matchId: 1, createdAt: -1 });
+messageSchema.index({ matchId: 1, readAt: 1 });
+
 module.exports = mongoose.model('Message', messageSchema);

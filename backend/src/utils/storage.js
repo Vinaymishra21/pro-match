@@ -47,7 +47,14 @@ function uploadToCloudinary(buffer) {
     const stream = cloudinary.uploader.upload_stream(
       // phash:true asks Cloudinary for a perceptual hash so we can catch
       // re-encoded / cropped stolen photos, not just byte-identical ones.
-      { folder: 'wovnn', resource_type: 'image', phash: true },
+      // The incoming transformation stores at most 1440px at auto quality, so
+      // every card/avatar downloads ~200 KB instead of a multi-MB camera original.
+      {
+        folder: 'wovnn',
+        resource_type: 'image',
+        phash: true,
+        transformation: [{ width: 1440, height: 1440, crop: 'limit', quality: 'auto:good' }]
+      },
       (err, result) => (err ? reject(err) : resolve({ ref: result.secure_url, phash: result.phash || null }))
     );
     stream.end(buffer);
@@ -56,8 +63,8 @@ function uploadToCloudinary(buffer) {
 
 // Stores an image buffer and returns { ref, phash }: ref is a full Cloudinary
 // URL or a local filename; phash is the perceptual hash (Cloudinary only — null
-// on local disk, which has no image lib). ponytail: no server-side resize yet —
-// add Cloudinary transform options above if bandwidth/cost matters.
+// on local disk, which has no image lib). Cloudinary uploads are resized on
+// ingest (above); local-disk dev uploads are stored as-is.
 async function saveBuffer(buffer, mime) {
   if (USE_CLOUDINARY) {
     return uploadToCloudinary(buffer);

@@ -1,6 +1,15 @@
 const { Types } = require('mongoose');
 const { User, Swipe } = require('../models');
-const { publicProfile } = require('../utils/auth');
+const { publicProfile, PUBLIC_PROFILE_FIELDS } = require('../utils/auth');
+
+// Deck paging: return at most PAGE people per call. We over-fetch (FETCH) so
+// the JS-only height filter can't starve a page; the client re-requests when
+// its deck runs low, and swiped people are excluded server-side, so plain
+// re-fetching acts as paging. ponytail: boosted users outside the fetched
+// window aren't pulled forward — fine while decks are small.
+const PAGE = 40;
+const FETCH = 80;
+const DECK_FIELDS = [...PUBLIC_PROFILE_FIELDS.filter((f) => f !== 'id'), 'genderPreference', 'boostExpiresAt'];
 const {
   isProActive,
   getWeeklyUnlockState,
@@ -47,12 +56,12 @@ async function getDiscover(req, res) {
     await me.save();
   }
 
-  const swipes = await Swipe.find({ fromUserId: me.id }).select('toUserId');
+  const swipes = await Swipe.find({ fromUserId: me.id }).select('toUserId').lean();
   const swipedIds = swipes.map((s) => s.toUserId);
 
   // Exclude people I blocked, and people who blocked me (mutual invisibility).
   const blockedByMe = (me.blockedUsers || []).map(String);
-  const blockedMe = await User.find({ blockedUsers: me.id }).select('_id');
+  const blockedMe = await User.find({ blockedUsers: me.id }).select('_id').lean();
   const blockedMeIds = blockedMe.map((u) => String(u._id));
   const excludeIds = [...new Set([...swipedIds.map(String), ...blockedByMe, ...blockedMeIds])];
 
@@ -123,6 +132,16 @@ async function getDiscover(req, res) {
     query.languages = { $in: wantLanguages };
   }
 
+  // Mutual gender preference, in the query so paging stays accurate: only
+  // people open to everyone or to my gender.
+  if (me.gender) {
+    query.$or = [
+      { genderPreference: { $exists: false } },
+      { genderPreference: { $size: 0 } },
+      { genderPreference: me.gender }
+    ];
+  }
+
   // Verified-only filter — only available to users who are themselves
   // profession-verified (unverified clients can't bypass the gate via the API).
   if (req.query.verifiedOnly === 'true' && me.professionVerified) {
@@ -148,15 +167,6 @@ async function getDiscover(req, res) {
         if (!Number.isNaN(maxCm) && cm > maxCm) return false;
         return true;
       });
-    }
-
-    // --- Mutual gender preference (profession AND gender) ------------------
-    // Only show people whose own genderPreference includes my gender (or who are
-    // open to everyone). This makes matching two-sided, not just my filter.
-    if (me.gender) {
-      out = out.filter(
-        (u) => !u.genderPreference || u.genderPreference.length === 0 || u.genderPreference.includes(me.gender)
-      );
     }
 
     return out;
@@ -187,7 +197,8 @@ async function getDiscover(req, res) {
         ...(radiusKm ? { maxDistance: radiusKm * 1000 } : {})
       }
     };
-    const geoResults = await User.aggregate([geoStage]);
+    const project = Object.fromEntries([...DECK_FIELDS, 'distanceMeters'].map((f) => [f, 1]));
+    const geoResults = await User.aggregate([geoStage, { $limit: FETCH }, { $project: project }]);
     const geoCandidates = applyJsFilters(geoResults).map((u) => ({
       ...u,
       // Aggregation returns raw docs: no `id` virtual — map _id so the public
@@ -205,12 +216,19 @@ async function getDiscover(req, res) {
       _id: { $ne: meObjectId, $nin: [...excludeObjectIds, ...geoIds] },
       geo: { $exists: false }
     };
-    const nonGeo = applyJsFilters(await User.find(nonGeoQuery));
+    const nonGeo = applyJsFilters(
+      (await User.find(nonGeoQuery).select(DECK_FIELDS.join(' ')).limit(FETCH).lean()).map((u) => ({ ...u, id: String(u._id) }))
+    );
 
     candidates = { geo: geoCandidates, tail: nonGeo };
   } else {
     // Requester has no location → previous behavior, nobody gets a distance.
-    candidates = { geo: null, tail: applyJsFilters(await User.find(query)) };
+    candidates = {
+      geo: null,
+      tail: applyJsFilters(
+        (await User.find(query).select(DECK_FIELDS.join(' ')).limit(FETCH).lean()).map((u) => ({ ...u, id: String(u._id) }))
+      )
+    };
   }
 
   // Boost/Spotlight: people with an active boost float to the front of the deck.
@@ -223,7 +241,7 @@ async function getDiscover(req, res) {
   candidates = [...(candidates.geo ? boostSort(candidates.geo) : []), ...boostSort(candidates.tail)];
 
   return res.json({
-    profiles: candidates.map((u) => ({
+    profiles: candidates.slice(0, PAGE).map((u) => ({
       ...publicProfile(u),
       boosted: isBoosted(u),
       distanceKm: u.distanceKm ?? null
