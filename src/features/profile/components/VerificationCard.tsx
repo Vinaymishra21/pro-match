@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -11,7 +10,10 @@ import {
   TextInput,
   View
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import { Feather } from '@expo/vector-icons';
+import { GradientButton } from '../../../components/GradientButton';
+import { VerifiedTick } from '../../../components/VerifiedTick';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../../hooks/useAuth';
 import { requestProfessionVerification, uploadPhoto } from '../../../services/apiService';
@@ -27,7 +29,7 @@ import { typography } from '../../../theme/typography';
 // granted only after an admin reviews EVIDENCE (a LinkedIn profile and/or an
 // uploaded proof document). This card requests it and reflects the state
 // (none / pending / verified).
-export function VerificationCard({ profession }) {
+export const VerificationCard = memo(function VerificationCard({ profession }: { profession?: string }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { user, token, updateLocalUser } = useAuth();
@@ -124,7 +126,7 @@ export function VerificationCard({ profession }) {
         await updateLocalUser(res.user);
       }
       setOpen(false);
-      Alert.alert('Request submitted ✓', 'Your profession is under review. You’ll get the verified badge once approved.');
+      Alert.alert('Request submitted', 'Your profession is under review. You’ll get the verified badge once approved.');
     } catch (err) {
       const e = err as ApiError;
       Alert.alert('Could not submit', e?.message || 'Please try again.');
@@ -136,15 +138,15 @@ export function VerificationCard({ profession }) {
   // ————— Verified: blue tick badge —————
   if (verified) {
     return (
-      <LinearGradient colors={['#2E7CF6', '#1E5FD8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.verifiedCard}>
-        <View style={styles.verifiedBadge}>
-          <Text style={styles.verifiedCheck}>✓</Text>
+      <View style={[styles.card, styles.row]}>
+        <View style={styles.iconCircle}>
+          <VerifiedTick size={22} />
         </View>
-        <View style={styles.verifiedTextWrap}>
-          <Text style={styles.verifiedTitle}>Verified {profession}</Text>
-          <Text style={styles.verifiedSub}>Your profession is verified. People trust the blue tick.</Text>
+        <View style={styles.textWrap}>
+          <Text style={styles.title}>Verified {profession}</Text>
+          <Text style={styles.sub}>Your profession is verified. People trust the blue tick.</Text>
         </View>
-      </LinearGradient>
+      </View>
     );
   }
 
@@ -153,8 +155,8 @@ export function VerificationCard({ profession }) {
     return (
       <View style={styles.card}>
         <View style={styles.row}>
-          <View style={styles.shieldCircle}>
-            <Text style={styles.shield}>⏳</Text>
+          <View style={styles.iconCircle}>
+            <Feather name="clock" size={18} color={colors.gold} />
           </View>
           <View style={styles.textWrap}>
             <Text style={styles.title}>Verification under review</Text>
@@ -169,9 +171,9 @@ export function VerificationCard({ profession }) {
   return (
     <>
       <View style={styles.card}>
-        <View style={styles.row}>
-          <View style={styles.shieldCircle}>
-            <Text style={styles.shield}>🛡️</Text>
+        <View style={[styles.row, { marginBottom: spacing.md }]}>
+          <View style={styles.iconCircle}>
+            <Feather name="shield" size={18} color={colors.gold} />
           </View>
           <View style={styles.textWrap}>
             <Text style={styles.title}>Get the verified badge</Text>
@@ -182,9 +184,7 @@ export function VerificationCard({ profession }) {
             </Text>
           </View>
         </View>
-        <Pressable style={styles.cta} onPress={startVerify}>
-          <Text style={styles.ctaText}>Request verification</Text>
-        </Pressable>
+        <GradientButton title="Request verification" icon="shield" size="md" onPress={startVerify} />
       </View>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -205,14 +205,21 @@ export function VerificationCard({ profession }) {
                   <Text style={styles.hint}>Face clearly visible, good light — we compare it to your profile photos.</Text>
                   {selfieUrl ? (
                     <View style={styles.docPreviewWrap}>
-                      <Image source={{ uri: selfieUrl }} style={styles.docPreview} resizeMode="cover" />
+                      <Image source={{ uri: selfieUrl }} style={styles.docPreview} contentFit="cover" cachePolicy="memory-disk" transition={180} />
                       <Pressable style={styles.docReplace} onPress={pickSelfie} disabled={uploading}>
                         <Text style={styles.docReplaceText}>{uploading ? 'Uploading…' : 'Retake'}</Text>
                       </Pressable>
                     </View>
                   ) : (
                     <Pressable style={styles.uploadBtn} onPress={pickSelfie} disabled={uploading}>
-                      {uploading ? <ActivityIndicator color={colors.text} /> : <Text style={styles.uploadText}>📷 Take selfie</Text>}
+                      {uploading ? (
+                        <ActivityIndicator color={colors.text} />
+                      ) : (
+                        <>
+                          <Feather name="camera" size={18} color={colors.text} />
+                          <Text style={styles.uploadText}>Take selfie</Text>
+                        </>
+                      )}
                     </Pressable>
                   )}
                 </>
@@ -233,7 +240,7 @@ export function VerificationCard({ profession }) {
                   <Text style={styles.hint}>A work ID, license, degree, or badge showing you’re a {profession || 'professional'}.</Text>
                   {documentUrl ? (
                     <View style={styles.docPreviewWrap}>
-                      <Image source={{ uri: documentUrl }} style={styles.docPreview} resizeMode="cover" />
+                      <Image source={{ uri: documentUrl }} style={styles.docPreview} contentFit="cover" cachePolicy="memory-disk" transition={180} />
                       <Pressable style={styles.docReplace} onPress={pickDocument} disabled={uploading}>
                         <Text style={styles.docReplaceText}>{uploading ? 'Uploading…' : 'Replace'}</Text>
                       </Pressable>
@@ -243,7 +250,10 @@ export function VerificationCard({ profession }) {
                       {uploading ? (
                         <ActivityIndicator color={colors.text} />
                       ) : (
-                        <Text style={styles.uploadText}>＋ Upload document</Text>
+                        <>
+                          <Feather name="upload" size={18} color={colors.text} />
+                          <Text style={styles.uploadText}>Upload document</Text>
+                        </>
                       )}
                     </Pressable>
                   )}
@@ -260,22 +270,19 @@ export function VerificationCard({ profession }) {
                 style={[styles.input, styles.noteInput]}
               />
 
-              <Pressable onPress={submit} disabled={!canSubmit || busy} style={{ marginTop: spacing.md }}>
-                <LinearGradient
-                  colors={canSubmit ? ['#2E7CF6', '#1E5FD8'] : ['#3A3444', '#2C2738']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.submit}
-                >
-                  {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Submit for review</Text>}
-                </LinearGradient>
-              </Pressable>
+              <GradientButton
+                title="Submit for review"
+                onPress={submit}
+                disabled={!canSubmit}
+                loading={busy}
+                style={{ marginTop: spacing.lg }}
+              />
               {!canSubmit ? (
                 <Text style={styles.reqHint}>
                   {method === 'identity' ? 'Take a selfie to continue.' : 'Add a LinkedIn URL or a document to continue.'}
                 </Text>
               ) : null}
-              <Pressable onPress={() => setOpen(false)} style={styles.cancel}>
+              <Pressable onPress={() => setOpen(false)} style={styles.cancel} accessibilityRole="button">
                 <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
             </ScrollView>
@@ -284,102 +291,79 @@ export function VerificationCard({ profession }) {
       </Modal>
     </>
   );
-}
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  card: {
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: '#F5C56B',
-    borderRadius: 18,
-    padding: spacing.md,
-    marginBottom: spacing.md
-  },
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  shieldCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(251,191,36,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  shield: { fontSize: 22 },
-  textWrap: { flex: 1 },
-  title: { ...typography.body, fontFamily: fonts.sansExtraBold, color: c.text },
-  sub: { ...typography.caption, color: c.textMuted, marginTop: 2 },
-  cta: {
-    backgroundColor: c.primary,
-    borderRadius: 12,
-    paddingVertical: spacing.sm + 2,
-    alignItems: 'center'
-  },
-  ctaText: { fontFamily: fonts.sansExtraBold, color: c.white, fontSize: 14 },
-
-  // Verified (blue tick)
-  verifiedCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, padding: spacing.md, marginBottom: spacing.md },
-  verifiedBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  verifiedCheck: { color: '#1E5FD8', fontSize: 24, fontWeight: '900' },
-  verifiedTextWrap: { flex: 1 },
-  verifiedTitle: { ...typography.body, fontFamily: fonts.sansExtraBold, color: c.white },
-  verifiedSub: { ...typography.caption, color: 'rgba(255,255,255,0.92)', marginTop: 2 },
-
-  // Modal sheet
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: c.card,
-    borderTopWidth: 1,
-    borderColor: c.border,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xl,
-    maxHeight: '88%'
-  },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, marginBottom: spacing.md },
-  sheetTitle: { ...typography.subtitle, fontFamily: fonts.sansExtraBold, color: c.text },
-  sheetSub: { ...typography.caption, color: c.textMuted, marginTop: 4, marginBottom: spacing.md, lineHeight: 19 },
-  label: { fontFamily: fonts.sansBold, color: c.textMuted, fontSize: 12.5, letterSpacing: 0.3, textTransform: 'uppercase', marginTop: spacing.md, marginBottom: spacing.sm },
-  hint: { ...typography.caption, color: c.textMuted, marginTop: -spacing.xs, marginBottom: spacing.sm },
-  input: {
-    backgroundColor: c.inputBg,
-    borderWidth: 1,
-    borderColor: c.border,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 14,
-    color: c.text,
-    fontSize: 15,
-    fontFamily: fonts.sans
-  },
-  noteInput: { minHeight: 72, textAlignVertical: 'top', paddingTop: 12 },
-  uploadBtn: {
-    borderWidth: 1.5,
-    borderColor: c.border,
-    borderStyle: 'dashed',
-    borderRadius: 14,
-    paddingVertical: 22,
-    alignItems: 'center',
-    backgroundColor: c.surface
-  },
-  uploadText: { fontFamily: fonts.sansBold, color: c.text, fontSize: 14 },
-  docPreviewWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  docPreview: { width: 84, height: 84, borderRadius: 12, borderWidth: 1, borderColor: c.border },
-  docReplace: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
-  docReplaceText: { fontFamily: fonts.sansBold, color: c.text, fontSize: 13 },
-  submit: { height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  submitText: { fontFamily: fonts.sansExtraBold, color: '#fff', fontSize: 15 },
-  reqHint: { ...typography.caption, color: c.textMuted, textAlign: 'center', marginTop: spacing.sm },
-  cancel: { alignItems: 'center', paddingVertical: spacing.md, marginTop: 2 },
-  cancelText: { fontFamily: fonts.sansBold, color: c.textMuted, fontSize: 14 }
 });
+
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: spacing.sm
+    },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    iconCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    textWrap: { flex: 1 },
+    title: { fontFamily: fonts.display, fontSize: 17, lineHeight: 22, color: c.text },
+    sub: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, color: c.textMuted, marginTop: 2 },
+
+    // Modal sheet
+    backdrop: { flex: 1, backgroundColor: 'rgba(13,10,16,0.5)', justifyContent: 'flex-end' },
+    sheet: {
+      backgroundColor: c.card,
+      borderTopWidth: 1,
+      borderColor: c.border,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.xl,
+      maxHeight: '88%'
+    },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong, marginBottom: spacing.md },
+    sheetTitle: { fontFamily: fonts.displayBold, fontSize: 24, letterSpacing: -0.4, color: c.text },
+    sheetSub: { fontFamily: fonts.sans, fontSize: 14, lineHeight: 21, color: c.textMuted, marginTop: 6, marginBottom: spacing.sm },
+    label: { ...typography.overline, fontFamily: fonts.sansBold, color: c.gold, marginTop: spacing.lg, marginBottom: spacing.xs },
+    hint: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, color: c.textMuted, marginBottom: spacing.sm },
+    input: {
+      backgroundColor: c.bg,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 14,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 14,
+      color: c.text,
+      fontSize: 15,
+      fontFamily: fonts.sansMedium
+    },
+    noteInput: { minHeight: 80, textAlignVertical: 'top', paddingTop: 12 },
+    uploadBtn: {
+      flexDirection: 'row',
+      gap: 10,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderStyle: 'dashed',
+      borderRadius: 18,
+      paddingVertical: 22,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    uploadText: { fontFamily: fonts.sansSemiBold, color: c.text, fontSize: 14 },
+    docPreviewWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    docPreview: { width: 84, height: 84, borderRadius: 14, borderWidth: 1, borderColor: c.border },
+    docReplace: { paddingHorizontal: 16, minHeight: 38, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: c.borderStrong },
+    docReplaceText: { fontFamily: fonts.sansSemiBold, color: c.text, fontSize: 13 },
+    reqHint: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, textAlign: 'center', marginTop: spacing.sm },
+    cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: 4 },
+    cancelText: { fontFamily: fonts.sansSemiBold, color: c.textMuted, fontSize: 14 }
+  });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
@@ -16,7 +16,7 @@ type Nav = { navigate: (screen: string, params?: object) => void };
 
 // The Profile tab's home: a "get discovered" checklist (each item jumps to the
 // fix), Pro status, and the doors to vouches, safety, the guide and invites.
-export function ProfileOverview({
+export const ProfileOverview = memo(function ProfileOverview({
   user,
   form,
   token,
@@ -59,6 +59,7 @@ export function ProfileOverview({
     { label: 'Get a friend to vouch for you', done: (user?.vouches?.length ?? 0) > 0, onPress: () => navigation.navigate('Vouches') },
     ...(notifOn === null ? [] : [{ label: 'Turn on notifications', done: notifOn, onPress: enableNotifications }])
   ];
+  const goPro = useCallback(() => navigation.navigate('Paywall', { focus: 'pro' }), [navigation]);
   const done = tasks.filter((t) => t.done).length;
   const allDone = done === tasks.length;
 
@@ -101,7 +102,7 @@ export function ProfileOverview({
       ) : null}
 
       <WovnnProCard
-        onGoPro={() => navigation.navigate('Paywall', { focus: 'pro' })}
+        onGoPro={goPro}
         proUntil={isProUser(user) ? user?.proExpiresAt : null}
       />
 
@@ -127,13 +128,13 @@ export function ProfileOverview({
       </View>
     </View>
   );
-}
+});
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    card: { backgroundColor: c.card, borderRadius: 22, borderWidth: 1, borderColor: c.border, padding: spacing.lg, marginBottom: spacing.md },
+    card: { backgroundColor: c.card, borderRadius: 24, borderWidth: 1, borderColor: c.border, padding: spacing.lg, marginBottom: spacing.md },
     kicker: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.5, color: c.gold },
-    cardTitle: { fontFamily: fonts.display, fontSize: 22, color: c.text, marginTop: 4 },
+    cardTitle: { fontFamily: fonts.displayBold, fontSize: 24, letterSpacing: -0.4, color: c.text, marginTop: 4 },
     cardSub: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 20, color: c.textMuted, marginTop: 4 },
     track: { height: 3, borderRadius: 2, backgroundColor: c.surfaceStrong, marginTop: spacing.md, marginBottom: spacing.sm, overflow: 'hidden' },
     fill: { height: 3, borderRadius: 2, backgroundColor: c.primary },
@@ -142,10 +143,10 @@ const makeStyles = (c: ThemeColors) =>
     tickDone: { backgroundColor: c.ink, borderColor: c.ink },
     taskText: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14.5, color: c.text },
     taskDone: { color: c.textFaint, textDecorationLine: 'line-through' },
-    list: { backgroundColor: c.card, borderRadius: 22, borderWidth: 1, borderColor: c.border, paddingHorizontal: spacing.md, marginBottom: spacing.md },
+    list: { backgroundColor: c.card, borderRadius: 24, borderWidth: 1, borderColor: c.border, paddingHorizontal: spacing.md, marginBottom: spacing.md },
     door: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14 },
     doorRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-    doorIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    doorIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
     doorTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: c.text },
     doorSub: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, marginTop: 1 }
   });

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useThemedStyles } from '../theme/ThemeProvider';
+import { Feather } from '@expo/vector-icons';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import type { ThemeColors } from '../theme/themes';
 import { spacing } from '../theme/spacing';
-import { fonts, typography } from '../theme/typography';
+import { fonts } from '../theme/typography';
 
 type DropdownProps = {
   value: string;
@@ -13,17 +14,21 @@ type DropdownProps = {
 };
 
 // A simple, on-brand single-select dropdown rendered as a bottom sheet.
-export function Dropdown({ value, options, placeholder = 'Select…', onChange }: DropdownProps) {
+export const Dropdown = memo(function Dropdown({ value, options, placeholder = 'Select…', onChange }: DropdownProps) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <Pressable style={styles.field} onPress={() => setOpen(true)}>
-        <Text style={[styles.fieldText, !value ? styles.placeholder : null]}>
-          {value || placeholder}
-        </Text>
-        <Text style={styles.chevron}>▾</Text>
+      <Pressable
+        style={({ pressed }) => [styles.field, pressed && styles.fieldPressed]}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={value || placeholder}
+      >
+        <Text style={[styles.fieldText, !value ? styles.placeholder : null]}>{value || placeholder}</Text>
+        <Feather name="chevron-down" size={17} color={colors.textMuted} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -36,14 +41,16 @@ export function Dropdown({ value, options, placeholder = 'Select…', onChange }
                 return (
                   <Pressable
                     key={opt}
-                    style={[styles.option, active ? styles.optionActive : null]}
+                    style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.fieldPressed]}
                     onPress={() => {
                       onChange(opt);
                       setOpen(false);
                     }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.optionText, active ? styles.optionTextActive : null]}>{opt}</Text>
-                    {active ? <Text style={styles.check}>✓</Text> : null}
+                    {active ? <Feather name="check" size={17} color={colors.text} /> : null}
                   </Pressable>
                 );
               })}
@@ -53,54 +60,47 @@ export function Dropdown({ value, options, placeholder = 'Select…', onChange }
       </Modal>
     </>
   );
-}
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: c.inputBg,
-    borderWidth: 1,
-    borderColor: c.border,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    marginBottom: spacing.md
-  },
-  fieldText: { ...typography.body, color: c.text, fontWeight: '600' },
-  placeholder: { color: c.textMuted, fontWeight: '400' },
-  chevron: { color: c.textMuted, fontSize: 16 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: c.card,
-    borderTopWidth: 1,
-    borderColor: c.border,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xl,
-    maxHeight: '70%'
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: c.border,
-    marginBottom: spacing.md
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderRadius: 12
-  },
-  optionActive: { backgroundColor: c.brandSoft },
-  optionText: { ...typography.body, fontFamily: fonts.sansSemiBold, color: c.text },
-  optionTextActive: { color: c.primary, fontFamily: fonts.sansExtraBold },
-  check: { color: c.primary, fontWeight: '900', fontSize: 16 }
 });
+
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    field: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 14,
+      paddingHorizontal: spacing.md,
+      minHeight: 50,
+      marginBottom: spacing.sm
+    },
+    fieldPressed: { backgroundColor: c.surface },
+    fieldText: { fontFamily: fonts.sansMedium, fontSize: 15, color: c.text },
+    placeholder: { color: c.textMuted, fontFamily: fonts.sans },
+    backdrop: { flex: 1, backgroundColor: 'rgba(13,10,16,0.5)', justifyContent: 'flex-end' },
+    sheet: {
+      backgroundColor: c.card,
+      borderTopWidth: 1,
+      borderColor: c.border,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.xl,
+      maxHeight: '70%'
+    },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong, marginBottom: spacing.md },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: 50,
+      paddingHorizontal: spacing.sm,
+      borderRadius: 14
+    },
+    optionActive: { backgroundColor: c.surface },
+    optionText: { fontFamily: fonts.sansMedium, fontSize: 15.5, color: c.textDim },
+    optionTextActive: { color: c.text, fontFamily: fonts.sansBold }
+  });

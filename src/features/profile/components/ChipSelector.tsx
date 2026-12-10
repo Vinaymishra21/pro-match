@@ -1,31 +1,20 @@
 // @ts-nocheck
-import { useCallback, useRef } from 'react';
+import { memo, useCallback, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useThemedStyles } from '../../../theme/ThemeProvider';
 import type { ThemeColors } from '../../../theme/themes';
 import { spacing } from '../../../theme/spacing';
-import { typography } from '../../../theme/typography';
+import { fonts } from '../../../theme/typography';
 
-function AnimatedChip({ option, selected, onPress, disabled }) {
+const AnimatedChip = memo(function AnimatedChip({ option, selected, onPress, disabled }) {
   const styles = useThemedStyles(makeStyles);
   const scale = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = useCallback(() => {
-    Animated.spring(scale, {
-      toValue: 0.92,
-      useNativeDriver: true,
-      tension: 300,
-      friction: 10
-    }).start();
+    Animated.spring(scale, { toValue: 0.95, useNativeDriver: true, tension: 300, friction: 10 }).start();
   }, [scale]);
-
   const handlePressOut = useCallback(() => {
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      tension: 200,
-      friction: 8
-    }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, tension: 200, friction: 8 }).start();
   }, [scale]);
 
   return (
@@ -35,41 +24,33 @@ function AnimatedChip({ option, selected, onPress, disabled }) {
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         disabled={disabled}
-        hitSlop={6}
+        hitSlop={4}
         style={[styles.chip, selected ? styles.chipSelected : null]}
+        accessibilityRole="button"
+        accessibilityState={{ selected, disabled }}
       >
-        {selected && <View style={styles.checkDot} />}
         <Text style={[styles.label, selected ? styles.labelSelected : null]}>{option}</Text>
       </Pressable>
     </Animated.View>
   );
-}
+});
 
-export function ChipSelector({ options, value, onChange, multi = false, disabled = false }) {
+// Chips: inactive = transparent + hairline; active = ink fill + onInk text.
+export const ChipSelector = memo(function ChipSelector({ options, value, onChange, multi = false, disabled = false }) {
   const styles = useThemedStyles(makeStyles);
 
-  function isSelected(option) {
-    if (multi) {
-      return Array.isArray(value) && value.includes(option);
-    }
-
-    return value === option;
-  }
-
-  function onPress(option) {
-    if (multi) {
-      const current = Array.isArray(value) ? value : [];
-      const next = current.includes(option) ? current.filter((item) => item !== option) : [...current, option];
-      if (onChange) {
-        onChange(next);
+  const onPress = useCallback(
+    (option) => {
+      if (!onChange) return;
+      if (multi) {
+        const current = Array.isArray(value) ? value : [];
+        onChange(current.includes(option) ? current.filter((item) => item !== option) : [...current, option]);
+        return;
       }
-      return;
-    }
-
-    if (onChange) {
       onChange(value === option ? '' : option);
-    }
-  }
+    },
+    [multi, value, onChange]
+  );
 
   return (
     <View style={styles.wrap}>
@@ -77,54 +58,28 @@ export function ChipSelector({ options, value, onChange, multi = false, disabled
         <AnimatedChip
           key={option}
           option={option}
-          selected={isSelected(option)}
+          selected={multi ? Array.isArray(value) && value.includes(option) : value === option}
           onPress={onPress}
           disabled={disabled}
         />
       ))}
     </View>
   );
-}
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  wrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: c.border,
-    borderRadius: 999,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    backgroundColor: c.inputBg
-  },
-  chipSelected: {
-    borderColor: c.primary,
-    backgroundColor: c.brandSoft,
-    shadowColor: c.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2
-  },
-  checkDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: c.primary,
-    marginRight: 6
-  },
-  label: {
-    ...typography.caption,
-    color: c.textMuted,
-    fontWeight: '600'
-  },
-  labelSelected: {
-    color: c.primary,
-    fontWeight: '700'
-  }
 });
+
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+    chip: {
+      minHeight: 38,
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderRadius: 999,
+      paddingHorizontal: 15,
+      backgroundColor: 'transparent'
+    },
+    chipSelected: { backgroundColor: c.ink, borderColor: c.ink },
+    label: { fontFamily: fonts.sansMedium, fontSize: 13.5, color: c.textDim },
+    labelSelected: { color: c.onInk, fontFamily: fonts.sansSemiBold }
+  });

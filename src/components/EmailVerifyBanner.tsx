@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
 import { resendEmailVerification, verifyEmail } from '../services/apiService';
 import { useTheme, useThemedStyles, type ThemeMode } from '../theme/ThemeProvider';
 import type { ThemeColors } from '../theme/themes';
 import { spacing } from '../theme/spacing';
+import { fonts } from '../theme/typography';
 
 // Non-blocking nudge to confirm ownership of a signup email. Renders nothing
 // for phone/social accounts or once verified.
@@ -59,13 +61,15 @@ export function EmailVerifyBanner() {
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
-        <Text style={styles.icon}>✉️</Text>
+        <View style={styles.icon}>
+          <Feather name="mail" size={17} color={colors.gold} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Verify your email</Text>
           <Text style={styles.sub} numberOfLines={1}>{user.email}</Text>
         </View>
         {!open ? (
-          <Pressable onPress={sendCode} disabled={busy} style={styles.btn}>
+          <Pressable onPress={sendCode} disabled={busy} style={styles.btn} accessibilityRole="button">
             <Text style={styles.btnText}>{busy ? '…' : 'Send code'}</Text>
           </Pressable>
         ) : null}
@@ -83,7 +87,7 @@ export function EmailVerifyBanner() {
               style={styles.input}
               keyboardType="number-pad"
             />
-            <Pressable onPress={submit} disabled={busy || !code.trim()} style={styles.btn}>
+            <Pressable onPress={submit} disabled={busy || !code.trim()} style={styles.btn} accessibilityRole="button">
               <Text style={styles.btnText}>{busy ? '…' : 'Verify'}</Text>
             </Pressable>
           </View>
@@ -95,41 +99,52 @@ export function EmailVerifyBanner() {
   );
 }
 
-const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
+const makeStyles = (c: ThemeColors, _mode: ThemeMode) =>
   StyleSheet.create({
     wrap: {
-      backgroundColor: mode === 'dark' ? 'rgba(251,191,36,0.10)' : 'rgba(251,191,36,0.14)',
+      backgroundColor: c.card,
       borderWidth: 1,
-      borderColor: 'rgba(251,191,36,0.45)',
-      borderRadius: 16,
+      borderColor: c.champagneLine,
+      borderRadius: 20,
       padding: spacing.md,
       gap: spacing.sm
     },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    icon: { fontSize: 20 },
-    title: { color: c.text, fontWeight: '800', fontSize: 14 },
-    sub: { color: c.textMuted, fontSize: 12.5, fontWeight: '500' },
-    btn: {
-      backgroundColor: c.primary,
-      borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 8
+    icon: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      alignItems: 'center',
+      justifyContent: 'center'
     },
-    btnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+    title: { color: c.text, fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
+    sub: { color: c.textMuted, fontFamily: fonts.sans, fontSize: 12.5, marginTop: 1 },
+    btn: {
+      backgroundColor: c.ink,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      minHeight: 38,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    btnText: { color: c.onInk, fontFamily: fonts.sansBold, fontSize: 13 },
     entry: { gap: 6 },
-    dev: { color: c.brandText, fontSize: 12.5, fontWeight: '700' },
+    dev: { color: c.gold, fontFamily: fonts.sansSemiBold, fontSize: 12.5 },
     entryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     input: {
       flex: 1,
-      backgroundColor: c.surface,
+      backgroundColor: c.bg,
       borderWidth: 1,
       borderColor: c.border,
-      borderRadius: 12,
+      borderRadius: 14,
       paddingHorizontal: spacing.md,
       paddingVertical: 10,
       color: c.text,
       fontSize: 15,
-      fontWeight: '600'
+      fontFamily: fonts.sansMedium,
+      letterSpacing: 2
     },
-    status: { color: c.textMuted, fontSize: 12.5 }
+    status: { color: c.textMuted, fontFamily: fonts.sans, fontSize: 12.5 }
   });

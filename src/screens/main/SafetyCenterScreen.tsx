@@ -1,11 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { GUIDES } from '../../constants/guides';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { VerifiedTick } from '../../components/VerifiedTick';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { useTopInset } from '../../hooks/useTopInset';
 import { useAuth } from '../../hooks/useAuth';
 import { updateSafety } from '../../services/apiService';
@@ -17,10 +18,13 @@ import type { RootStackParamList, SafetySettings } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SafetyCenter'>;
 
-function ToggleRow({ label, sub, value, onValueChange, disabled, last, styles, trackOn, trackOff }: any) {
+function ToggleRow({ label, sub, icon, value, onValueChange, disabled, last, styles, colors }: any) {
   return (
     <View style={[styles.row, last ? styles.rowLast : null]}>
-      <View style={{ flex: 1, paddingRight: spacing.md }}>
+      <View style={styles.rowIcon}>
+        <Feather name={icon} size={16} color={colors.text} />
+      </View>
+      <View style={{ flex: 1, paddingRight: spacing.sm }}>
         <Text style={styles.rowLabel}>{label}</Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
@@ -28,8 +32,10 @@ function ToggleRow({ label, sub, value, onValueChange, disabled, last, styles, t
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}
-        trackColor={{ false: trackOff, true: trackOn }}
-        thumbColor="#fff"
+        trackColor={{ false: colors.surfaceStrong, true: colors.ink }}
+        thumbColor={Platform.OS === 'android' ? (value ? colors.onInk : colors.card) : undefined}
+        ios_backgroundColor={colors.surfaceStrong}
+        accessibilityLabel={label}
       />
     </View>
   );
@@ -68,26 +74,25 @@ export function SafetyCenterScreen({ navigation }: Props) {
   return (
     <DarkBackground>
       <ThemedStatusBar />
-      <View style={[styles.container, { paddingTop: topPad + spacing.md, paddingBottom: insets.bottom }]}>
-        <View style={styles.header}>
-          <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <Text style={styles.title}>Safety Center</Text>
-          <View style={{ width: 32 }} />
-        </View>
+      <View style={[styles.container, { paddingTop: topPad + spacing.sm, paddingBottom: insets.bottom }]}>
+        <ScreenHeader title="Safety Center" onBack={() => navigation.goBack()} />
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <Text style={styles.sectionTitle}>Your verification</Text>
           <View style={styles.card}>
             <View style={styles.verifyRow}>
-              <View style={styles.verifyNameRow}>
-                <Text style={styles.verifyName}>{user?.name || 'You'}</Text>
-                {verified ? <VerifiedTick size={18} /> : null}
+              <View style={[styles.rowIcon, styles.verifyIcon]}>
+                <Feather name={verified ? 'check-circle' : 'shield'} size={17} color={colors.gold} />
               </View>
-              <Text style={[styles.verifyStatus, verified ? styles.verifyOk : styles.verifyNo]}>
-                {verified ? 'Verified professional' : 'Not verified yet'}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <View style={styles.verifyNameRow}>
+                  <Text style={styles.verifyName}>{user?.name || 'You'}</Text>
+                  {verified ? <VerifiedTick size={16} /> : null}
+                </View>
+                <Text style={[styles.verifyStatus, verified ? styles.verifyOk : styles.verifyNo]}>
+                  {verified ? 'Verified professional' : 'Not verified yet'}
+                </Text>
+              </View>
             </View>
             <Text style={styles.verifyHint}>
               {verified
@@ -105,8 +110,8 @@ export function SafetyCenterScreen({ navigation }: Props) {
               onValueChange={(v: boolean) => toggle('verifiedOnlyMessages', v)}
               disabled={busy}
               styles={styles}
-              trackOn={colors.primary}
-              trackOff={colors.border}
+              colors={colors}
+              icon="check-circle"
             />
             <ToggleRow
               label="I’ll message first"
@@ -116,8 +121,8 @@ export function SafetyCenterScreen({ navigation }: Props) {
               disabled={busy}
               last
               styles={styles}
-              trackOn={colors.primary}
-              trackOff={colors.border}
+              colors={colors}
+              icon="message-circle"
             />
           </View>
 
@@ -127,11 +132,13 @@ export function SafetyCenterScreen({ navigation }: Props) {
               <Pressable
                 key={g.id}
                 onPress={() => navigation.navigate('Guide', { topic: 'safety', articleId: g.id })}
-                style={({ pressed }) => [styles.card, guideStyles.tile, pressed && { opacity: 0.8 }]}
+                style={({ pressed }) => [styles.card, guideStyles.tile, pressed && { opacity: 0.7 }]}
                 accessibilityRole="button"
                 accessibilityLabel={g.title}
               >
-                <Feather name={g.icon} size={18} color={colors.text} />
+                <View style={styles.rowIcon}>
+                  <Feather name={g.icon} size={16} color={colors.text} />
+                </View>
                 <Text style={[guideStyles.title, { color: colors.text }]}>{g.title}</Text>
                 <Text style={[guideStyles.sub, { color: colors.textMuted }]} numberOfLines={3}>
                   {g.summary}
@@ -148,86 +155,61 @@ export function SafetyCenterScreen({ navigation }: Props) {
 const makeStyles = (c: ThemeColors, _mode: ThemeMode) =>
   StyleSheet.create({
     container: { flex: 1, paddingHorizontal: spacing.lg },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.md
-    },
-    back: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-    backText: {
-      fontSize: 30,
-      lineHeight: 32,
-      color: c.text,
-      textAlign: 'center',
-      textAlignVertical: 'center',
-      includeFontPadding: false
-    },
-    title: { ...typography.subtitle, color: c.text, fontWeight: '900' },
-    scroll: { paddingBottom: spacing.xxl },
+    scroll: { paddingTop: spacing.sm, paddingBottom: spacing.xxl },
     sectionTitle: {
-      ...typography.caption,
-      color: c.textMuted,
-      fontWeight: '800',
-      letterSpacing: 0.6,
+      fontFamily: fonts.sansBold,
+      fontSize: 10.5,
+      letterSpacing: 1.5,
       textTransform: 'uppercase',
-      fontSize: 12,
+      color: c.gold,
       marginBottom: spacing.xs,
-      marginTop: spacing.lg
+      marginTop: spacing.xl,
+      marginLeft: 4
     },
-    card: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 16,
-      overflow: 'hidden'
-    },
+    card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 22, overflow: 'hidden' },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: spacing.sm,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.borderStrong
     },
     rowLast: { borderBottomWidth: 0 },
-    rowLabel: { ...typography.body, color: c.text, fontWeight: '700' },
-    rowSub: { ...typography.caption, color: c.textMuted, marginTop: 2, lineHeight: 18 },
-    verifyRow: {
-      flexDirection: 'row',
+    rowIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.md
+      justifyContent: 'center'
     },
-    verifyNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    verifyName: { ...typography.bodyStrong, color: c.text },
-    verifyStatus: { ...typography.caption, fontWeight: '800' },
+    rowLabel: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: c.text },
+    rowSub: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18, color: c.textMuted, marginTop: 2 },
+    verifyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
+    verifyIcon: { borderColor: c.champagneLine, backgroundColor: 'transparent' },
+    verifyNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    verifyName: { fontFamily: fonts.display, fontSize: 18, color: c.text },
+    verifyStatus: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, marginTop: 1 },
     verifyOk: { color: c.success },
     verifyNo: { color: c.textMuted },
     verifyHint: {
-      ...typography.caption,
+      fontFamily: fonts.sans,
+      fontSize: 13.5,
+      lineHeight: 20,
       color: c.textMuted,
-      lineHeight: 18,
       paddingHorizontal: spacing.md,
-      paddingTop: spacing.xs,
+      paddingTop: spacing.sm,
       paddingBottom: spacing.md
-    },
-    tipRow: {
-      flexDirection: 'row',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      gap: spacing.sm
-    },
-    tipDot: { ...typography.body, color: c.brandText, fontWeight: '900' },
-    tipText: { ...typography.caption, color: c.textMuted, lineHeight: 20, flex: 1 }
+    }
   });
 
 const guideStyles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  tile: { width: '48.5%', minHeight: 150, gap: 8, marginBottom: 10 },
+  tile: { width: '48.5%', minHeight: 160, gap: 10, marginBottom: 10, padding: spacing.md },
   title: { fontFamily: fonts.display, fontSize: 16, lineHeight: 21 },
   sub: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 }
 });

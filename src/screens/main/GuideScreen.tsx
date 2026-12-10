@@ -106,6 +106,8 @@ const makeStyles = (c: ThemeColors) =>
       width: 44,
       height: 44,
       borderRadius: 22,
+      borderWidth: 1,
+      borderColor: c.border,
       backgroundColor: c.surface,
       alignItems: 'center',
       justifyContent: 'center'

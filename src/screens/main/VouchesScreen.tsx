@@ -78,7 +78,9 @@ export function VouchesScreen({ navigation }: Props) {
       >
         <ScreenHeader title="Friends vouch" onBack={() => navigation.goBack()} />
 
-        <Text style={styles.title}>Let the people who know you{'\n'}say it best</Text>
+        <Text style={styles.title}>
+          Let the people who know you <Text style={styles.titleAccent}>say it best</Text>
+        </Text>
         <Text style={styles.lead}>
           Share your link. A friend answers one question about you — no account needed. Nothing appears on your
           profile until you approve it.
@@ -141,6 +143,7 @@ export function VouchesScreen({ navigation }: Props) {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     title: { fontFamily: fonts.displayBold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: c.text, marginTop: spacing.xl },
+    titleAccent: { fontFamily: fonts.displayItalic, color: c.gold },
     lead: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 23, color: c.textMuted, marginTop: spacing.sm },
     error: { fontFamily: fonts.sansMedium, color: c.danger, marginTop: spacing.lg },
     section: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.4, color: c.gold, marginTop: spacing.xxl, marginBottom: spacing.sm },

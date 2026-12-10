@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Share, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { GradientButton } from '../../components/GradientButton';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { useTopInset } from '../../hooks/useTopInset';
 import { useAuth } from '../../hooks/useAuth';
 import { getReferral } from '../../services/apiService';
-import { ThemedStatusBar, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
+import { ThemedStatusBar, useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
-import { typography } from '../../theme/typography';
+import { fonts } from '../../theme/typography';
 import type { ReferralInfo, RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Referral'>;
 
 export function ReferralScreen({ navigation }: Props) {
   const { token } = useAuth();
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const topPad = useTopInset();
@@ -56,20 +59,14 @@ export function ReferralScreen({ navigation }: Props) {
       <View
         style={[
           styles.container,
-          { paddingTop: topPad + spacing.md, paddingBottom: insets.bottom + spacing.lg }
+          { paddingTop: topPad + spacing.sm, paddingBottom: insets.bottom + spacing.lg }
         ]}
       >
-        <View style={styles.header}>
-          <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <Text style={styles.title}>Invite friends</Text>
-          <View style={{ width: 32 }} />
-        </View>
+        <ScreenHeader title="Invite friends" onBack={() => navigation.goBack()} />
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator />
+            <ActivityIndicator color={colors.text} />
           </View>
         ) : error ? (
           <View style={styles.center}>
@@ -77,8 +74,9 @@ export function ReferralScreen({ navigation }: Props) {
           </View>
         ) : info ? (
           <View style={styles.body}>
+            <Text style={styles.kicker}>A GIFT FOR TWO</Text>
             <Text style={styles.lead}>
-              Give {info.rewardCredits}, get {info.rewardCredits}
+              Give {info.rewardCredits}, <Text style={styles.leadAccent}>get {info.rewardCredits}</Text>
             </Text>
             <Text style={styles.sub}>
               Share your code. When a friend joins and completes their profile, you both get{' '}
@@ -86,6 +84,7 @@ export function ReferralScreen({ navigation }: Props) {
             </Text>
 
             <View style={styles.codeCard}>
+              <Feather name="gift" size={18} color={colors.gold} />
               <Text style={styles.codeLabel}>YOUR INVITE CODE</Text>
               <Text style={styles.code} selectable>
                 {info.code}
@@ -110,53 +109,26 @@ export function ReferralScreen({ navigation }: Props) {
 const makeStyles = (c: ThemeColors, _mode: ThemeMode) =>
   StyleSheet.create({
     container: { flex: 1, paddingHorizontal: spacing.lg },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.lg
-    },
-    back: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-    backText: {
-      fontSize: 30,
-      lineHeight: 32,
-      color: c.text,
-      textAlign: 'center',
-      textAlignVertical: 'center',
-      includeFontPadding: false
-    },
-    title: { ...typography.subtitle, color: c.text, fontWeight: '900' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    error: { ...typography.body, color: c.danger, textAlign: 'center' },
-    body: { gap: spacing.md },
-    lead: { ...typography.title, color: c.text, fontSize: 26, lineHeight: 32 },
-    sub: { ...typography.body, color: c.textMuted, lineHeight: 22 },
+    error: { fontFamily: fonts.sansMedium, fontSize: 15, color: c.danger, textAlign: 'center' },
+    body: { gap: spacing.md, marginTop: spacing.xl },
+    kicker: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.5, color: c.gold, marginBottom: -spacing.xs },
+    lead: { fontFamily: fonts.displayBold, fontSize: 34, lineHeight: 40, letterSpacing: -0.6, color: c.text },
+    leadAccent: { fontFamily: fonts.displayItalic, color: c.gold },
+    sub: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 23, color: c.textMuted },
     codeCard: {
-      backgroundColor: c.brandSoft,
+      backgroundColor: c.card,
       borderWidth: 1,
-      borderColor: c.brandBorder,
-      borderRadius: 18,
-      paddingVertical: spacing.lg,
+      borderColor: c.champagneLine,
+      borderRadius: 24,
+      paddingVertical: spacing.xl,
       alignItems: 'center',
-      marginTop: spacing.sm
+      gap: spacing.xs,
+      marginVertical: spacing.sm
     },
-    codeLabel: {
-      ...typography.caption,
-      color: c.brandText,
-      fontWeight: '800',
-      letterSpacing: 1,
-      fontSize: 11,
-      marginBottom: spacing.xs
-    },
-    code: {
-      ...typography.title,
-      color: c.text,
-      fontSize: 34,
-      lineHeight: 40,
-      fontWeight: '900',
-      letterSpacing: 6
-    },
-    statRow: { alignItems: 'center', marginTop: spacing.md, gap: 2 },
-    statNum: { ...typography.title, color: c.brandText, fontSize: 28, lineHeight: 32, fontWeight: '900' },
-    statLabel: { ...typography.caption, color: c.textMuted }
+    codeLabel: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.6, color: c.textMuted },
+    code: { fontFamily: fonts.display, fontSize: 34, lineHeight: 42, letterSpacing: 6, color: c.text },
+    statRow: { alignItems: 'center', marginTop: spacing.lg, gap: 2 },
+    statNum: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 36, color: c.text },
+    statLabel: { fontFamily: fonts.sans, fontSize: 13.5, color: c.textMuted }
   });

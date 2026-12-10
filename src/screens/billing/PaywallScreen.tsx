@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Feather } from '@expo/vector-icons';
+import { GradientButton, type FeatherName } from '../../components/GradientButton';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
 import { WovnnLoader } from '../../components/WovnnLoader';
@@ -15,16 +16,16 @@ import type { BillingCatalog, CreditPack, ProPlan, RootStackParamList } from '..
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Paywall'>;
 
-type Perk = { icon: string; title: string; sub: string };
+type Perk = { icon: FeatherName; title: string; sub: string };
 
 // Every perk maps to a real Pro entitlement (backend/src/config/monetization.js).
 // Super Like / Boost counts come from the live catalog so the copy can never
 // drift from what the server actually grants.
 function buildProPerks(catalog: BillingCatalog): Perk[] {
   const perks: Perk[] = [
-    { icon: '👀', title: 'See everyone who likes you', sub: 'instantly unblurred' },
+    { icon: 'eye', title: 'See everyone who likes you', sub: 'instantly unblurred' },
     {
-      icon: '⭐',
+      icon: 'star',
       title:
         catalog.superLike && catalog.superLike.proWeekly > 0
           ? `${catalog.superLike.proWeekly} Super Likes every week`
@@ -34,14 +35,16 @@ function buildProPerks(catalog: BillingCatalog): Perk[] {
   ];
   if (catalog.boost && catalog.boost.proWeekly > 0) {
     perks.push({
-      icon: '🚀',
+      icon: 'zap',
       title: 'A free weekly Boost',
       sub: `${catalog.boost.durationMinutes} min at the front of the deck`
     });
   }
+  // Cross-profession matching is free for everyone during cold start
+  // (CROSS_PROFESSION_FREE), so it is not sold as a Pro perk. Add it back here
+  // if that switch is turned off.
   perks.push(
-    { icon: '🌐', title: 'Match across every profession', sub: 'not just 1 a week — and chat with them' },
-    { icon: '↩', title: 'Unlimited rewinds', sub: 'never miss a match again' }
+    { icon: 'rotate-ccw', title: 'Unlimited rewinds', sub: 'never miss a match again' }
   );
   return perks;
 }
@@ -97,7 +100,7 @@ export function PaywallScreen({ navigation, route }: Props) {
       }
       await refreshUser();
       Alert.alert(
-        type === 'pro' ? 'Welcome to Pro ⭐' : 'Credits added 🪙',
+        type === 'pro' ? 'Welcome to Pro' : 'Credits added',
         type === 'pro' ? 'You now have full access.' : 'Your credits are ready to spend.',
         [{ text: 'Done', onPress: () => navigation.goBack() }]
       );
@@ -148,36 +151,41 @@ export function PaywallScreen({ navigation, route }: Props) {
   const baselinePerWeek =
     catalog && catalog.proPlans.length > 0 ? Math.max(...catalog.proPlans.map(perWeekOf)) : 0;
 
+  const ctaTitle = activePlan
+    ? discountInr > 0
+      ? `Go Pro · ₹${finalPrice} (was ₹${activePlan.priceInr})`
+      : `Go Pro · ₹${activePlan.priceInr} ${activePlan.label.toLowerCase()}`
+    : 'Go Pro';
+
   return (
-    <DarkBackground orbColor="rgba(251,191,36,0.22)">
+    <DarkBackground orbColor={colors.champagneLine}>
       <ThemedStatusBar />
       <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: topPad + spacing.md }
-        ]}
+        contentContainerStyle={[styles.scroll, { paddingTop: topPad + spacing.sm }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.close}>
-          <Text style={styles.closeText}>✕  Close</Text>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          hitSlop={8}
+          style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
+          <Feather name="x" size={19} color={colors.text} />
         </Pressable>
 
-        {/* Hero — gold crest + title */}
+        {/* Hero — champagne crest + serif title */}
         <View style={styles.hero}>
-          <View style={styles.crestWrap}>
-            <View style={styles.crestGlow} pointerEvents="none" />
-            <LinearGradient
-              colors={colors.goldGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.crest}
-            >
-              <Text style={styles.crestIcon}>👑</Text>
-            </LinearGradient>
+          <View style={styles.crest}>
+            <Feather name="award" size={24} color={colors.gold} />
           </View>
-          <Text style={styles.heroTitle}>Wovnn Pro</Text>
+          <Text style={styles.kicker}>MEMBERSHIP</Text>
+          <Text style={styles.heroTitle}>
+            Wovnn <Text style={styles.heroAccent}>Pro</Text>
+          </Text>
           <Text style={styles.heroSub}>
-            See who likes you, stand out with Super Likes, and date across every profession.
+            See who likes you, stand out with Super Likes, and rise to the front of the deck.
           </Text>
         </View>
 
@@ -199,41 +207,22 @@ export function PaywallScreen({ navigation, route }: Props) {
                     key={plan.id}
                     onPress={() => setSelectedPlan(plan.id)}
                     style={[styles.planCard, active ? styles.planCardActive : null]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${plan.label}, ₹${plan.priceInr}`}
                   >
-                    {active ? (
-                      <LinearGradient
-                        colors={colors.brandGradient}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.planCheck}
-                      >
-                        <Text style={styles.planCheckText}>✓</Text>
-                      </LinearGradient>
-                    ) : null}
-
-                    <View style={styles.tagRow}>
-                      {plan.popular ? (
-                        <LinearGradient
-                          colors={colors.brandGradient}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 0 }}
-                          style={styles.popularTag}
-                        >
-                          <Text style={styles.popularText}>MOST POPULAR</Text>
-                        </LinearGradient>
-                      ) : null}
-                      {savings >= 5 ? (
-                        <View style={styles.savePill}>
-                          <Text style={styles.saveText}>SAVE {savings}%</Text>
-                        </View>
-                      ) : null}
+                    <View style={styles.planTop}>
+                      <Text style={styles.planLabel}>{plan.label.toUpperCase()}</Text>
+                      <View style={[styles.radio, active && styles.radioActive]}>
+                        {active ? <Feather name="check" size={12} color="#1A1420" /> : null}
+                      </View>
                     </View>
-
-                    <Text style={styles.planLabel}>{plan.label.toUpperCase()}</Text>
-                    <Text style={[styles.planPrice, active ? styles.planPriceActive : null]}>
-                      ₹{plan.priceInr}
-                    </Text>
+                    <Text style={styles.planPrice}>₹{plan.priceInr}</Text>
                     <Text style={styles.planPer}>≈ ₹{Math.round(perWeek)}/week</Text>
+                    <View style={styles.tagRow}>
+                      {plan.popular ? <Text style={styles.popularText}>MOST POPULAR</Text> : null}
+                      {savings >= 5 ? <Text style={styles.saveText}>SAVE {savings}%</Text> : null}
+                    </View>
                   </Pressable>
                 );
               })}
@@ -246,7 +235,7 @@ export function PaywallScreen({ navigation, route }: Props) {
                 {buildProPerks(catalog).map((p) => (
                   <View key={p.title} style={styles.perkRow}>
                     <View style={styles.perkIconChip}>
-                      <Text style={styles.perkIcon}>{p.icon}</Text>
+                      <Feather name={p.icon} size={15} color={colors.gold} />
                     </View>
                     <View style={styles.perkTextWrap}>
                       <Text style={styles.perkTitle}>{p.title}</Text>
@@ -259,88 +248,99 @@ export function PaywallScreen({ navigation, route }: Props) {
 
             {/* Promo code */}
             <View style={styles.promoRow}>
-              <TextInput
-                value={promoInput}
-                onChangeText={(t) => {
-                  setPromoInput(t.toUpperCase());
-                  setPromo(null);
-                  setPromoMsg('');
-                }}
-                placeholder="Promo code"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                style={styles.promoInput}
-              />
-              <Pressable onPress={applyPromo} disabled={promoBusy || !promoInput.trim()} style={styles.promoApply}>
-                <Text style={styles.promoApplyText}>{promoBusy ? '…' : promo ? 'Applied ✓' : 'Apply'}</Text>
+              <View style={styles.promoField}>
+                <Feather name="tag" size={15} color={colors.textMuted} />
+                <TextInput
+                  value={promoInput}
+                  onChangeText={(t) => {
+                    setPromoInput(t.toUpperCase());
+                    setPromo(null);
+                    setPromoMsg('');
+                  }}
+                  placeholder="Promo code"
+                  placeholderTextColor={colors.textFaint}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  style={styles.promoInput}
+                />
+              </View>
+              <Pressable
+                onPress={applyPromo}
+                disabled={promoBusy || !promoInput.trim()}
+                style={({ pressed }) => [styles.promoApply, (promoBusy || !promoInput.trim()) && { opacity: 0.5 }, pressed && { opacity: 0.6 }]}
+                accessibilityRole="button"
+              >
+                {promoBusy ? (
+                  <ActivityIndicator color={colors.text} size="small" />
+                ) : promo ? (
+                  <Feather name="check" size={16} color={colors.success} />
+                ) : (
+                  <Text style={styles.promoApplyText}>Apply</Text>
+                )}
               </Pressable>
             </View>
             {promo ? (
-              <Text style={styles.promoOk}>✓ {promo.code} applied — ₹{discountInr} off</Text>
+              <Text style={styles.promoOk}>
+                {promo.code} applied — ₹{discountInr} off
+              </Text>
             ) : promoMsg ? (
               <Text style={styles.promoErr}>{promoMsg}</Text>
             ) : null}
 
             {/* CTA */}
-            <Pressable
-              onPress={() => activePlan && purchase('pro', { planId: activePlan.id, promoCode: promo?.code })}
+            <GradientButton
+              title={ctaTitle}
+              variant="champagne"
+              onPress={() => {
+                if (activePlan) purchase('pro', { planId: activePlan.id, promoCode: promo?.code });
+              }}
               disabled={busy !== null || !activePlan}
-              style={({ pressed }) => (pressed ? { opacity: 0.9 } : null)}
-            >
-              <LinearGradient
-                colors={colors.brandGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.cta}
-              >
-                {busy === selectedPlan ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.ctaText}>
-                    👑{'  '}
-                    {activePlan
-                      ? discountInr > 0
-                        ? `Go Pro · ₹${finalPrice} (was ₹${activePlan.priceInr})`
-                        : `Go Pro · ₹${activePlan.priceInr} ${activePlan.label.toLowerCase()}`
-                      : 'Go Pro'}
-                  </Text>
-                )}
-              </LinearGradient>
-            </Pressable>
+              loading={busy === selectedPlan}
+              style={{ marginTop: spacing.sm }}
+            />
             {/* Pro is a fixed period (grantPro stacks days) — nothing recurring. */}
             <Text style={styles.ctaNote}>One-time payment · no auto-renewal</Text>
 
-            <View style={styles.divider} />
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
             {/* CREDITS */}
             <View style={[styles.creditsHeader, focus === 'credits' ? styles.creditsFocused : null]}>
-              <Text style={styles.sectionTitle}>Or pay as you go 🪙</Text>
+              <Text style={styles.kickerLeft}>CREDITS</Text>
+              <Text style={styles.sectionTitle}>Pay as you go</Text>
               <Text style={styles.sectionSub}>
                 No subscription — credits work anytime. Reveal a like for {catalog.revealCost ?? 20}
                 {catalog.superLike ? `, a Super Like for ${catalog.superLike.costCredits}` : ''}
-                {catalog.boost ? `, a Boost for ${catalog.boost.costCredits}` : ''} credits. 1 credit
-                = ₹{catalog.creditValueInr}.
+                {catalog.boost ? `, a Boost for ${catalog.boost.costCredits}` : ''} credits. 1 credit = ₹
+                {catalog.creditValueInr}.
               </Text>
             </View>
 
             <View style={styles.packs}>
-              {catalog.creditPacks.map((pack: CreditPack) => {
+              {catalog.creditPacks.map((pack: CreditPack, i: number) => {
                 const bonus = pack.credits - pack.priceInr / Math.max(catalog.creditValueInr, 1);
                 return (
                   <Pressable
                     key={pack.id}
-                    style={styles.packCard}
+                    style={({ pressed }) => [styles.packRow, i > 0 && styles.packRule, pressed && { backgroundColor: colors.surface }]}
                     onPress={() => purchase('credits', { packId: pack.id })}
                     disabled={busy !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pack.credits} credits for ₹${pack.priceInr}`}
                   >
+                    <View style={styles.coin}>
+                      <Feather name="disc" size={15} color={colors.gold} />
+                    </View>
                     <View style={styles.packLeft}>
-                      <Text style={styles.packCredits}>{pack.credits} 🪙</Text>
+                      <Text style={styles.packCredits}>{pack.credits} credits</Text>
                       {bonus >= 1 ? <Text style={styles.packBonus}>+{Math.round(bonus)} bonus</Text> : null}
                     </View>
                     <View style={styles.packPriceWrap}>
                       {busy === pack.id ? (
-                        <ActivityIndicator color={colors.primary} />
+                        <ActivityIndicator color={colors.text} />
                       ) : (
                         <Text style={styles.packPrice}>₹{pack.priceInr}</Text>
                       )}
@@ -368,217 +368,138 @@ export function PaywallScreen({ navigation, route }: Props) {
 const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
     scroll: { padding: spacing.lg, paddingBottom: spacing.xxl },
-    close: { alignSelf: 'flex-start', paddingVertical: 6, paddingRight: 12 },
-    closeText: { fontFamily: fonts.sansSemiBold, fontSize: 14, color: c.textMuted, fontWeight: '600' },
+    close: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
 
     // Hero
-    hero: { alignItems: 'center', marginTop: spacing.md, marginBottom: spacing.xl },
-    crestWrap: { alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
-    crestGlow: {
-      position: 'absolute',
-      width: 84,
-      height: 84,
-      borderRadius: 42,
-      backgroundColor: 'rgba(251,191,36,0.22)'
-    },
+    hero: { alignItems: 'center', marginTop: spacing.sm, marginBottom: spacing.xl },
     crest: {
-      width: 56,
-      height: 56,
-      borderRadius: 16,
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      backgroundColor: c.card,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: '#FBBF24',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.35,
-      shadowRadius: 20,
-      elevation: 6
+      marginBottom: spacing.md
     },
-    crestIcon: { fontSize: 26 },
-    heroTitle: {
-      fontFamily: fonts.sansExtraBold,
-      fontSize: 26,
-      fontWeight: '800',
-      color: c.text,
-      letterSpacing: -0.7,
-      marginBottom: 8
-    },
-    heroSub: {
-      fontFamily: fonts.sansMedium,
-      fontSize: 13,
-      lineHeight: 19,
-      color: c.textMuted,
-      textAlign: 'center',
-      maxWidth: 290
-    },
+    kicker: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.6, color: c.gold },
+    kickerLeft: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.6, color: c.gold, marginBottom: 2 },
+    heroTitle: { fontFamily: fonts.displayBold, fontSize: 38, lineHeight: 44, letterSpacing: -0.8, color: c.text, marginTop: 4 },
+    heroAccent: { fontFamily: fonts.displayItalic, color: c.gold },
+    heroSub: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, color: c.textMuted, textAlign: 'center', maxWidth: 310, marginTop: spacing.xs },
     center: { paddingVertical: spacing.xxl, alignItems: 'center' },
 
     // Plans
-    planRow: { flexDirection: 'row', gap: 10, marginBottom: spacing.lg },
+    planRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
     planCard: {
       flex: 1,
       backgroundColor: c.card,
-      borderWidth: 1.5,
+      borderWidth: 1,
       borderColor: c.border,
-      borderRadius: 16,
-      padding: 14,
-      paddingTop: 16
+      borderRadius: 22,
+      padding: spacing.md
     },
     planCardActive: {
-      borderWidth: 2,
-      borderColor: c.primary,
-      backgroundColor: mode === 'dark' ? '#25131F' : '#FFF1F2',
-      shadowColor: c.primary,
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.18,
-      shadowRadius: 18,
-      elevation: 5
+      borderColor: c.gold,
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: mode === 'dark' ? 0.2 : 0.06,
+      shadowRadius: 20,
+      elevation: 3
     },
-    planCheck: {
-      position: 'absolute',
-      top: 10,
-      right: 10,
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center'
-    },
-    planCheckText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 20, includeFontPadding: false },
-    tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 8, minHeight: 16 },
-    popularTag: { borderRadius: 20, paddingHorizontal: 7, paddingVertical: 2 },
-    popularText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', letterSpacing: 0.6, fontFamily: fonts.sansExtraBold },
-    savePill: { backgroundColor: 'rgba(34,197,94,0.15)', borderRadius: 20, paddingHorizontal: 7, paddingVertical: 2 },
-    saveText: { color: '#22C55E', fontSize: 9, fontWeight: '800', letterSpacing: 0.4, fontFamily: fonts.sansExtraBold },
-    planLabel: {
-      fontFamily: fonts.sansBold,
-      fontSize: 12,
-      fontWeight: '700',
-      color: c.textMuted,
-      letterSpacing: 0.6,
-      marginBottom: 6
-    },
-    planPrice: { fontFamily: fonts.sansExtraBold, fontSize: 28, fontWeight: '800', color: c.text, letterSpacing: -0.8 },
-    planPriceActive: { color: c.primary },
-    planPer: { fontFamily: fonts.sansMedium, fontSize: 11, color: c.textMuted, marginTop: 4 },
+    planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+    planLabel: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.3, color: c.textMuted },
+    radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: c.borderStrong, alignItems: 'center', justifyContent: 'center' },
+    radioActive: { backgroundColor: c.goldGradient[1], borderColor: c.goldGradient[1] },
+    planPrice: { fontFamily: fonts.display, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: c.text },
+    planPer: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, marginTop: 2 },
+    tagRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 2, marginTop: spacing.sm, minHeight: 14 },
+    popularText: { fontFamily: fonts.sansBold, fontSize: 9.5, letterSpacing: 1.1, color: c.gold },
+    saveText: { fontFamily: fonts.sansBold, fontSize: 9.5, letterSpacing: 1.1, color: c.success },
 
     // Perks
     perkCard: {
-      backgroundColor: mode === 'dark' ? '#160F1F' : c.card,
+      backgroundColor: c.card,
       borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 20,
-      padding: 18,
-      marginBottom: spacing.lg
+      borderColor: c.champagneLine,
+      borderRadius: 22,
+      padding: spacing.lg,
+      marginBottom: spacing.md
     },
-    perkEyebrow: {
-      fontFamily: fonts.sansExtraBold,
-      fontSize: 11,
-      fontWeight: '800',
-      color: c.textMuted,
-      letterSpacing: 1.3,
-      marginBottom: 14
-    },
+    perkEyebrow: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.5, color: c.gold, marginBottom: spacing.md },
     perks: { gap: 14 },
-    perkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    perkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     perkIconChip: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: c.brandSoft,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
       alignItems: 'center',
       justifyContent: 'center'
     },
-    perkIcon: { fontSize: 16 },
     perkTextWrap: { flex: 1 },
-    perkTitle: { fontFamily: fonts.sansBold, fontSize: 13, fontWeight: '700', color: c.text, lineHeight: 17 },
-    perkSub: { fontFamily: fonts.sansMedium, fontSize: 11, color: c.textMuted, marginTop: 2 },
+    perkTitle: { fontFamily: fonts.sansSemiBold, fontSize: 14.5, color: c.text },
+    perkSub: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, marginTop: 1 },
 
-    // CTA
-    cta: {
-      borderRadius: 999,
-      paddingVertical: 15,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: c.primary,
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.3,
-      shadowRadius: 24,
-      elevation: 8
-    },
-    ctaText: { fontFamily: fonts.sansExtraBold, color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
-    ctaNote: { fontFamily: fonts.sansMedium, fontSize: 11, color: c.textMuted, textAlign: 'center', marginTop: 10 },
-    promoRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
-    promoInput: {
+    // Promo + CTA
+    promoRow: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.xs },
+    promoField: {
       flex: 1,
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 14,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      color: c.text,
-      fontSize: 14,
-      fontWeight: '700',
-      letterSpacing: 1
-    },
-    promoApply: {
-      paddingHorizontal: spacing.lg,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surfaceStrong
-    },
-    promoApplyText: { fontFamily: fonts.sansExtraBold, color: c.text, fontSize: 13.5 },
-    promoOk: { color: c.success, fontSize: 12.5, fontWeight: '700', marginBottom: spacing.sm },
-    promoErr: { color: c.danger, fontSize: 12.5, fontWeight: '600', marginBottom: spacing.sm },
-
-    divider: { height: 1, backgroundColor: c.border, marginVertical: spacing.xl },
-
-    // Credits
-    creditsHeader: { marginBottom: spacing.md },
-    creditsFocused: {
-      borderLeftWidth: 3,
-      borderLeftColor: c.gold,
-      paddingLeft: spacing.sm
-    },
-    sectionTitle: { fontFamily: fonts.sansExtraBold, fontSize: 18, fontWeight: '800', color: c.text, letterSpacing: -0.3 },
-    sectionSub: { fontFamily: fonts.sansMedium, fontSize: 12.5, lineHeight: 18, color: c.textMuted, marginTop: 6 },
-    packs: { gap: spacing.sm },
-    packCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: 10,
       backgroundColor: c.card,
       borderWidth: 1,
       borderColor: c.border,
-      borderRadius: 16,
+      borderRadius: 999,
       paddingHorizontal: spacing.md,
-      paddingVertical: 14
+      minHeight: 48
     },
-    packLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    packCredits: { fontFamily: fonts.sansExtraBold, fontSize: 16, fontWeight: '800', color: c.text },
-    packBonus: {
-      fontFamily: fonts.sansBold,
-      fontSize: 11,
-      fontWeight: '700',
-      color: c.gold,
-      backgroundColor: 'rgba(251,191,36,0.14)',
-      borderRadius: 6,
-      paddingHorizontal: 6,
-      paddingVertical: 2
+    promoInput: { flex: 1, color: c.text, fontSize: 14, fontFamily: fonts.sansSemiBold, letterSpacing: 1.2, paddingVertical: 10 },
+    promoApply: {
+      paddingHorizontal: spacing.lg,
+      minWidth: 84,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.borderStrong
     },
-    packPriceWrap: { minWidth: 54, alignItems: 'flex-end' },
-    packPrice: { fontFamily: fonts.sansExtraBold, fontSize: 16, fontWeight: '800', color: c.text },
+    promoApplyText: { fontFamily: fonts.sansBold, color: c.text, fontSize: 13.5 },
+    promoOk: { fontFamily: fonts.sansSemiBold, color: c.success, fontSize: 12.5, marginBottom: spacing.xs, marginLeft: spacing.md },
+    promoErr: { fontFamily: fonts.sansMedium, color: c.danger, fontSize: 12.5, marginBottom: spacing.xs, marginLeft: spacing.md },
+    ctaNote: { fontFamily: fonts.sans, fontSize: 12, color: c.textMuted, textAlign: 'center', marginTop: 10 },
 
-    devNote: { fontFamily: fonts.sansMedium, fontSize: 11, color: c.gold, textAlign: 'center', marginTop: spacing.md },
-    legal: {
-      fontFamily: fonts.sansMedium,
-      fontSize: 11,
-      lineHeight: 16,
-      color: c.textFaint,
-      textAlign: 'center',
-      marginTop: spacing.lg
-    }
+    divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.xl },
+    dividerLine: { flex: 1, height: 1, backgroundColor: c.border },
+    dividerText: { fontFamily: fonts.displayItalic, fontSize: 15, color: c.textMuted },
+
+    // Credits
+    creditsHeader: { marginBottom: spacing.md },
+    creditsFocused: { borderLeftWidth: 2, borderLeftColor: c.gold, paddingLeft: spacing.sm },
+    sectionTitle: { fontFamily: fonts.displayBold, fontSize: 24, letterSpacing: -0.4, color: c.text },
+    sectionSub: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 20, color: c.textMuted, marginTop: 6 },
+    packs: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 22, overflow: 'hidden' },
+    packRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: 62 },
+    packRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.borderStrong },
+    coin: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.champagneLine, alignItems: 'center', justifyContent: 'center' },
+    packLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    packCredits: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: c.text },
+    packBonus: { fontFamily: fonts.sansSemiBold, fontSize: 11.5, color: c.gold },
+    packPriceWrap: { minWidth: 54, alignItems: 'flex-end' },
+    packPrice: { fontFamily: fonts.display, fontSize: 18, color: c.text },
+
+    devNote: { fontFamily: fonts.sansMedium, fontSize: 11.5, color: c.gold, textAlign: 'center', marginTop: spacing.md },
+    legal: { fontFamily: fonts.sans, fontSize: 11.5, lineHeight: 17, color: c.textMuted, textAlign: 'center', marginTop: spacing.lg }
   });
