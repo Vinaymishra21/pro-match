@@ -61,6 +61,8 @@ export function DiscoverScreen({ navigation }: Props) {
   const [profiles, setProfiles] = useState<DiscoverProfile[]>([]);
   const [unlock, setUnlock] = useState<UnlockState | null>(null);
   const [isPro, setIsPro] = useState(false);
+  // No weekly explore cap: Pro, or the server's cold-start "all professions free" mode.
+  const exploreUnlimited = isPro || Boolean(unlock?.unlimited);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [locked, setLocked] = useState(false); // genuinely profession-locked (needs Pro)
@@ -186,7 +188,7 @@ export function DiscoverScreen({ navigation }: Props) {
 
     const isOwn = profession === myProfession;
     const alreadyUnlocked = unlock?.professions.includes(profession);
-    const noSlots = !isPro && !isOwn && !alreadyUnlocked && (unlock?.remaining ?? 0) <= 0;
+    const noSlots = !exploreUnlimited && !isOwn && !alreadyUnlocked && (unlock?.remaining ?? 0) <= 0;
 
     if (noSlots) {
       const limit = unlock?.limit ?? 1;
@@ -201,7 +203,7 @@ export function DiscoverScreen({ navigation }: Props) {
       return;
     }
 
-    if (!isPro && !isOwn && !alreadyUnlocked) {
+    if (!exploreUnlimited && !isOwn && !alreadyUnlocked) {
       const remaining = unlock?.remaining ?? 0;
       const msg =
         remaining <= 1
@@ -430,7 +432,7 @@ export function DiscoverScreen({ navigation }: Props) {
               <View style={styles.proBadge}>
                 <Text style={styles.proBadgeText}>⭐ PRO</Text>
               </View>
-            ) : unlock ? (
+            ) : unlock && !exploreUnlimited ? (
               <Pressable
                 style={styles.exploreCounter}
                 onPress={() => navigation.navigate('Paywall', { focus: 'pro' })}
@@ -466,7 +468,7 @@ export function DiscoverScreen({ navigation }: Props) {
               const theme = professionTheme(profession);
               const active = profession === activeProfession;
               const isOwn = profession === myProfession;
-              const unlocked = isPro || isOwn || unlock?.professions.includes(profession);
+              const unlocked = exploreUnlimited || isOwn || unlock?.professions.includes(profession);
 
               return (
                 <Pressable key={profession} onPress={() => selectProfession(profession)}>

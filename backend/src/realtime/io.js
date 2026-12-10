@@ -1,7 +1,7 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const { Match, User } = require('../models');
-const { isProActive } = require('../utils/entitlements');
+const { canChatCrossProfession } = require('../utils/entitlements');
 
 let io = null;
 
@@ -63,7 +63,7 @@ function initIo(httpServer) {
         // Cross-profession chat requires Pro (mirrors the REST guard).
         if (match.crossProfession) {
           const user = await User.findById(socket.userId);
-          if (!isProActive(user)) {
+          if (!canChatCrossProfession(user)) {
             if (typeof ack === 'function') ack({ ok: false, error: 'PRO_REQUIRED' });
             return;
           }

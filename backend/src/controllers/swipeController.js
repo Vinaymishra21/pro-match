@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const { User, Swipe, Match, Message } = require('../models');
 const { publicProfile } = require('../utils/auth');
 const { sendPush } = require('../utils/push');
-const { isProActive, getWeeklyUnlockState } = require('../utils/entitlements');
+const { isProActive, getWeeklyUnlockState, canChatCrossProfession } = require('../utils/entitlements');
 const { spendAllowanceOrCredits, refundAllowanceOrCredits } = require('../utils/consumables');
 const {
   SUPERLIKE_COST_CREDITS,
@@ -170,6 +170,7 @@ async function upsertSwipe(req, res) {
 
 async function getMatches(req, res) {
   const userId = req.auth.id;
+  const chatOpen = canChatCrossProfession(await User.findById(userId));
 
   const matches = await Match.find({
     status: 'active',
@@ -198,6 +199,7 @@ async function getMatches(req, res) {
         lastMessageAt: m.lastMessageAt,
         unreadCount: unreadByMatch.get(m.id) || 0,
         crossProfession: Boolean(m.crossProfession),
+        chatLocked: Boolean(m.crossProfession) && !chatOpen,
         user: other
           ? {
               id: other.id,

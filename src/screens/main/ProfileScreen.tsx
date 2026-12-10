@@ -347,11 +347,12 @@ export function ProfileScreen() {
           <EmailVerifyBanner />
         </View>
 
-        {!isProUser(user) ? (
-          <AnimatedProfileSection index={0}>
-            <WovnnProCard onGoPro={() => navigation.navigate('Paywall', { focus: 'pro' })} />
-          </AnimatedProfileSection>
-        ) : null}
+        <AnimatedProfileSection index={0}>
+          <WovnnProCard
+            onGoPro={() => navigation.navigate('Paywall', { focus: 'pro' })}
+            proUntil={isProUser(user) ? user?.proExpiresAt : null}
+          />
+        </AnimatedProfileSection>
 
         <AnimatedProfileSection index={0}>
           <ProfileHeaderCard

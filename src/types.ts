@@ -132,6 +132,8 @@ export interface MatchRecord {
   id: string;
   user: User;
   crossProfession?: boolean;
+  /** Server-decided: true when opening this chat needs Pro. */
+  chatLocked?: boolean;
   unreadCount?: number;
   lastMessageAt?: string | null;
   createdAt?: string;
@@ -168,6 +170,7 @@ export interface UnlockState {
   used: number;
   limit: number;
   remaining: number;
+  unlimited?: boolean;
 }
 
 export interface DiscoverResponse {

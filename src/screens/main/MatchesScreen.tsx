@@ -10,7 +10,6 @@ import { useTopInset } from '../../hooks/useTopInset';
 import { ReportSheet } from '../../components/ReportSheet';
 import { useAuth } from '../../hooks/useAuth';
 import { blockUser, getMatches, unmatch } from '../../services/apiService';
-import { isProUser } from '../../utils/entitlements';
 import { professionTheme } from '../../theme/professionTheme';
 import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
@@ -24,11 +23,10 @@ type Props = CompositeScreenProps<
 >;
 
 export function MatchesScreen({ navigation }: Props) {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const topPad = useTopInset();
-  const pro = isProUser(user);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +52,7 @@ export function MatchesScreen({ navigation }: Props) {
   );
 
   function openMatch(item: MatchRecord) {
-    const locked = item.crossProfession && !pro;
+    const locked = Boolean(item.chatLocked);
     if (locked) {
       navigation.navigate('Paywall', { focus: 'pro' });
       return;
@@ -146,7 +144,7 @@ export function MatchesScreen({ navigation }: Props) {
         }
         renderItem={({ item }) => {
           const theme = professionTheme(item.user.profession);
-          const locked = item.crossProfession && !pro;
+          const locked = Boolean(item.chatLocked);
           const photo = item.user.photos && item.user.photos.length > 0 ? item.user.photos[0] : null;
           const unread = item.unreadCount || 0;
 

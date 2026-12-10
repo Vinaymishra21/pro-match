@@ -2,10 +2,9 @@ const { Match, Message, User } = require('../models');
 const { emitNewMessage, emitMessagesRead, emitToUser } = require('../realtime/io');
 const { sendPush } = require('../utils/push');
 const { publicProfile } = require('../utils/auth');
-const { isProActive } = require('../utils/entitlements');
+const { canChatCrossProfession } = require('../utils/entitlements');
 const { scanText, describe } = require('../utils/contentFilter');
 const { recordSpamStrike } = require('../utils/moderation');
-const { CROSS_PROFESSION_FREE } = require('../config/monetization');
 
 function isParticipant(match, userId) {
   return (
@@ -25,11 +24,11 @@ async function ensureChatAllowed(match, userId, res) {
   // During cold-start, cross-profession chat is free too (matching it to the
   // free browsing/liking) so matches never dead-end at a paywall. Flip
   // CROSS_PROFESSION_FREE off and the Pro-to-chat gate returns.
-  if (!match.crossProfession || CROSS_PROFESSION_FREE) {
+  if (!match.crossProfession) {
     return true;
   }
   const user = await User.findById(userId);
-  if (!isProActive(user)) {
+  if (!canChatCrossProfession(user)) {
     res.status(403).json({
       message: 'Upgrade to Pro to chat with matches from other professions.',
       code: 'PRO_REQUIRED'

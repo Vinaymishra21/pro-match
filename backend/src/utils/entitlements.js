@@ -29,7 +29,10 @@ function getWeeklyUnlockState(user) {
     professions,
     used: professions.length,
     limit: FREE_WEEKLY_PROFESSION_UNLOCKS,
-    remaining: Math.max(0, FREE_WEEKLY_PROFESSION_UNLOCKS - professions.length)
+    remaining: Math.max(0, FREE_WEEKLY_PROFESSION_UNLOCKS - professions.length),
+    // True when no weekly cap applies (cold-start free mode, or Pro) — the
+    // client hides the "N left" counter and lock icons.
+    unlimited: Boolean(CROSS_PROFESSION_FREE || isProActive(user))
   };
 }
 
@@ -55,6 +58,12 @@ function getBoostState(user) {
     expiresAt: active ? expiresAt : null,
     remainingMs: active ? expiresAt.getTime() - Date.now() : 0
   };
+}
+
+// Cross-profession chat: free during cold start, otherwise Pro-only. The one
+// rule used by the REST guard, the socket join and the matches list.
+function canChatCrossProfession(user) {
+  return Boolean(CROSS_PROFESSION_FREE || (user && isProActive(user)));
 }
 
 // A user may VIEW a given profession's deck if:
@@ -84,6 +93,7 @@ function canAccessProfession(user, profession) {
 
 module.exports = {
   isProActive,
+  canChatCrossProfession,
   getWeekStart,
   getWeeklyUnlockState,
   getWeeklyCounterState,

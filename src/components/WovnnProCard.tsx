@@ -11,13 +11,16 @@ import { getBillingCatalog } from '../services/apiService';
 // Wovnn Pro upsell card for the Profile tab — the calm, always-there entry
 // point to Pro. "Go Pro" opens the full Paywall (pricing). The "from ₹X/week"
 // hook is computed from the LIVE billing catalog so it can never drift.
+// With `proUntil` set it renders the member view: active perks + expiry, no CTA.
+// Keep in step with backend/src/config/monetization.js.
 const BENEFITS = [
   { icon: '👀', text: 'See everyone who likes you' },
-  { icon: '⚡', text: 'More Super Likes & a weekly Boost' },
-  { icon: '💼', text: 'Match across every profession' }
+  { icon: '🌟', text: '5 Super Likes every week' },
+  { icon: '⚡', text: '1 free Boost every week' },
+  { icon: '↩️', text: 'Unlimited rewinds' }
 ];
 
-export function WovnnProCard({ onGoPro }: { onGoPro: () => void }) {
+export function WovnnProCard({ onGoPro, proUntil }: { onGoPro: () => void; proUntil?: string | null }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { token } = useAuth();
@@ -25,6 +28,7 @@ export function WovnnProCard({ onGoPro }: { onGoPro: () => void }) {
 
   // Cheapest per-week rate across the plans = the honest "from" price.
   useEffect(() => {
+    if (proUntil) return undefined; // members don't see pricing
     let cancelled = false;
     getBillingCatalog(token)
       .then((catalog) => {
@@ -39,7 +43,35 @@ export function WovnnProCard({ onGoPro }: { onGoPro: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, proUntil]);
+
+  if (proUntil) {
+    const until = new Date(proUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    return (
+      <View style={styles.card}>
+        <View style={styles.glow} pointerEvents="none" />
+        <LinearGradient colors={colors.goldGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.badge}>
+          <Text style={styles.badgeText}>⭐ WOVNN PRO · ACTIVE</Text>
+        </LinearGradient>
+        <Text style={styles.headline}>
+          You're <Text style={styles.headlineAccent}>Pro.</Text>
+        </Text>
+        <Text style={styles.sub}>Active until {until}. Here's what you've unlocked:</Text>
+        <View style={styles.divider} />
+        <View style={styles.benefits}>
+          {BENEFITS.map((b) => (
+            <View key={b.text} style={styles.benefitRow}>
+              <View style={styles.benefitIcon}>
+                <Text style={styles.benefitEmoji}>{b.icon}</Text>
+              </View>
+              <Text style={styles.benefitText}>{b.text}</Text>
+              <Text style={styles.check}>✓</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.card}>
@@ -171,8 +203,10 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       color: c.textDim,
       fontSize: 13.5,
       fontWeight: '500',
-      flexShrink: 1
+      flexShrink: 1,
+      flex: 1
     },
+    check: { fontFamily: fonts.sansBold, color: c.gold, fontSize: 15, fontWeight: '700' },
     priceRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: spacing.md },
     price: { fontFamily: fonts.sansExtraBold, color: c.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
     priceUnit: { fontFamily: fonts.sansMedium, color: c.textMuted, fontSize: 12 },
