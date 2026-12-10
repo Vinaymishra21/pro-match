@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Match, Message, Report, Reveal, VerificationRequest, ProfessionAlias, PromoCode, PromoRedemption } = require('../models');
-const { CREDIT_PACKS, PRO_PRICE_INR, REVEAL_COST_CREDITS, CREDIT_VALUE_INR } = require('../config/monetization');
+const { User, Match, Message, Report, Reveal, VerificationRequest, ProfessionAlias, PromoCode, PromoRedemption, PreOrder, WaitlistEntry } = require('../models');
+const { CREDIT_PACKS, PRO_PRICE_INR, REVEAL_COST_CREDITS, CREDIT_VALUE_INR, PRESALE } = require('../config/monetization');
 const { blocklistUserIdentifiers } = require('../utils/identity');
 const { isWorld } = require('../config/professions');
 
@@ -537,6 +537,85 @@ async function togglePromo(req, res) {
   return res.json({ promo: promo.toJSON() });
 }
 
+// GET /admin/presale?status=&search=&page= — Founding passes bought on the website,
+// plus a funnel summary. 'created' = checkout opened but never paid.
+async function listPresale(req, res) {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const status = (req.query.status || '').trim();
+  const search = (req.query.search || '').trim();
+
+  const query = {};
+  if (status) query.status = status;
+  if (search) {
+    const rx = new RegExp(escapeRegExp(search), 'i');
+    query.$or = [{ name: rx }, { email: rx }, { city: rx }, { orderId: rx }, { paymentId: rx }, { phone: rx }];
+    // Phones are stored as "+91XXXXXXXXXX"; let "98765 43210" match too.
+    const digits = search.replace(/\D/g, '');
+    if (digits.length >= 4) query.$or.push({ phone: new RegExp(digits) });
+  }
+
+  const [total, orders, byStatus] = await Promise.all([
+    PreOrder.countDocuments(query),
+    PreOrder.find(query)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate('claimedBy', 'name'),
+    PreOrder.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amountInr: { $sum: '$amountInr' } } }])
+  ]);
+
+  const summary = { created: 0, paid: 0, claimed: 0, refunded: 0, revenueInr: 0, seats: PRESALE.seats };
+  for (const s of byStatus) {
+    summary[s._id] = s.count;
+    if (s._id === 'paid' || s._id === 'claimed') summary.revenueInr += s.amountInr;
+  }
+
+  return res.json({
+    total,
+    page,
+    pages: Math.ceil(total / limit),
+    summary,
+    orders: orders.map((o) => ({
+      id: o.id,
+      name: o.name,
+      phone: o.phone,
+      email: o.email,
+      city: o.city,
+      profession: o.profession,
+      orderId: o.orderId,
+      paymentId: o.paymentId,
+      amountInr: o.amountInr,
+      proDays: o.proDays,
+      status: o.status,
+      createdAt: o.createdAt,
+      paidAt: o.paidAt || null,
+      claimedAt: o.claimedAt || null,
+      claimedBy: o.claimedBy ? { id: o.claimedBy.id, name: o.claimedBy.name } : null
+    }))
+  });
+}
+
+// GET /admin/waitlist?search=&page= — emails from the website's "Say hello" form.
+async function listWaitlist(req, res) {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const search = (req.query.search || '').trim();
+  const query = search ? { email: new RegExp(escapeRegExp(search), 'i') } : {};
+
+  const [total, entries] = await Promise.all([
+    WaitlistEntry.countDocuments(query),
+    WaitlistEntry.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit)
+  ]);
+
+  return res.json({
+    total,
+    page,
+    pages: Math.ceil(total / limit),
+    entries: entries.map((e) => ({ id: e.id, email: e.email, source: e.source, createdAt: e.createdAt }))
+  });
+}
+
 module.exports = {
   login,
   getStats,
@@ -555,5 +634,7 @@ module.exports = {
   listPromos,
   createPromo,
   togglePromo,
-  promoRedemptions
+  promoRedemptions,
+  listPresale,
+  listWaitlist
 };

@@ -106,7 +106,54 @@ export const api = {
   }) => request<{ promo: Promo }>('/admin/promos', { method: 'POST', body: JSON.stringify(body) }),
   togglePromo: (id: string) => request<{ promo: Promo }>(`/admin/promos/${id}/toggle`, { method: 'POST' }),
   promoRedemptions: (id: string) =>
-    request<{ redemptions: PromoRedemption[] }>(`/admin/promos/${id}/redemptions`)
+    request<{ redemptions: PromoRedemption[] }>(`/admin/promos/${id}/redemptions`),
+  presale: (params: { status?: string; search?: string; page?: number }) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.search) q.set('search', params.search);
+    if (params.page) q.set('page', String(params.page));
+    return request<PresaleResponse>(`/admin/presale?${q.toString()}`);
+  },
+  waitlist: (params: { search?: string; page?: number }) => {
+    const q = new URLSearchParams();
+    if (params.search) q.set('search', params.search);
+    if (params.page) q.set('page', String(params.page));
+    return request<WaitlistResponse>(`/admin/waitlist?${q.toString()}`);
+  }
+};
+
+// Founding passes bought on the website (backend PreOrder).
+export type PresaleOrder = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  profession: string;
+  orderId: string;
+  paymentId: string;
+  amountInr: number;
+  proDays: number;
+  status: 'created' | 'paid' | 'claimed' | 'refunded';
+  createdAt: string;
+  paidAt: string | null;
+  claimedAt: string | null;
+  claimedBy: { id: string; name: string } | null;
+};
+
+export type PresaleResponse = {
+  total: number;
+  page: number;
+  pages: number;
+  summary: { created: number; paid: number; claimed: number; refunded: number; revenueInr: number; seats: number };
+  orders: PresaleOrder[];
+};
+
+export type WaitlistResponse = {
+  total: number;
+  page: number;
+  pages: number;
+  entries: { id: string; email: string; source: string; createdAt: string }[];
 };
 
 export type PromoRedemption = {

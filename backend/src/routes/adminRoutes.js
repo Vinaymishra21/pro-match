@@ -24,5 +24,7 @@ router.get('/promos', adminGuard, admin.listPromos);
 router.post('/promos', adminGuard, admin.createPromo);
 router.get('/promos/:id/redemptions', adminGuard, admin.promoRedemptions);
 router.post('/promos/:id/toggle', adminGuard, admin.togglePromo);
+router.get('/presale', adminGuard, admin.listPresale);
+router.get('/waitlist', adminGuard, admin.listWaitlist);
 
 module.exports = router;

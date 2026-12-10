@@ -13,6 +13,7 @@ const NAV = [
   { href: '/verifications', label: 'Verify', ic: '🛡️' },
   { href: '/professions', label: 'Roles', ic: '🧵' },
   { href: '/promos', label: 'Promos', ic: '🏷️' },
+  { href: '/founding', label: 'Founding', ic: '✦' },
   { href: '/matches', label: 'Matches', ic: '💞' }
 ];
 
