@@ -130,7 +130,7 @@ export function ProfileHeaderCard({ completion, mode, onModeChange, name, age, p
         </View>
       </View>
 
-      {!isComplete && completion.missing?.length ? (
+      {mode === 'edit' && !isComplete && completion.missing?.length ? (
         <View style={themed.missingWrap}>
           <Text style={themed.missingLabel}>Complete these next</Text>
           <View style={themed.badgesWrap}>
@@ -144,18 +144,21 @@ export function ProfileHeaderCard({ completion, mode, onModeChange, name, age, p
       ) : null}
 
       <View style={themed.toggleRow}>
-        <Pressable
-          onPress={() => onModeChange('edit')}
-          style={[themed.toggle, mode === 'edit' ? themed.toggleActive : null]}
-        >
-          <Text style={[themed.toggleLabel, mode === 'edit' ? themed.toggleLabelActive : null]}>Edit</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => onModeChange('preview')}
-          style={[themed.toggle, mode === 'preview' ? themed.toggleActive : null]}
-        >
-          <Text style={[themed.toggleLabel, mode === 'preview' ? themed.toggleLabelActive : null]}>Preview</Text>
-        </Pressable>
+        {[
+          ['overview', 'Overview'],
+          ['edit', 'Edit'],
+          ['preview', 'Preview']
+        ].map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => onModeChange(key)}
+            style={[themed.toggle, mode === key ? themed.toggleActive : null]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === key }}
+          >
+            <Text style={[themed.toggleLabel, mode === key ? themed.toggleLabelActive : null]}>{label}</Text>
+          </Pressable>
+        ))}
       </View>
     </Animated.View>
   );

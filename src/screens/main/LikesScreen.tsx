@@ -1,3 +1,4 @@
+import { EmptyState } from '../../components/EmptyState';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -254,19 +255,21 @@ export function LikesScreen({ navigation }: Props) {
             <WovnnLoader message="Loading your likes" />
           </View>
         ) : error && likes.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyEmoji}>😕</Text>
-            <Text style={styles.emptyTitle}>Couldn't load your likes</Text>
-            <Text style={styles.emptyText}>Pull down to try again.</Text>
-          </View>
+          <EmptyState
+            compact
+            icon="wifi-off"
+            title="Couldn't load your likes"
+            body="Check your connection and try again."
+            primary={{ title: 'Try again', icon: 'refresh-cw', onPress: load }}
+          />
         ) : likes.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyEmoji}>🫶</Text>
-            <Text style={styles.emptyTitle}>No likes yet</Text>
-            <Text style={styles.emptyText}>
-              Keep showing up on Discover — when someone likes you, they'll appear here.
-            </Text>
-          </View>
+          <EmptyState
+            icon="heart"
+            title="Likes will gather here"
+            body="Clear photos and a well-told profession are what make people stop. A few small changes go a long way."
+            primary={{ title: 'Polish my profile', icon: 'edit-3', onPress: () => navigation.navigate('Profile') }}
+            secondary={{ title: 'What works on Wovnn', icon: 'book-open', onPress: () => navigation.navigate('Guide', { topic: 'profile' }) }}
+          />
         ) : (
           <View style={styles.grid}>
             {likes.map((like) => (

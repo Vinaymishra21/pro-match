@@ -9,8 +9,8 @@ import { Dropdown } from '../../components/Dropdown';
 import { AnimatedProfileSection } from '../../features/profile/components/AnimatedProfileSection';
 import { ChipSelector } from '../../features/profile/components/ChipSelector';
 import { ProfileSection } from '../../features/profile/components/ProfileSection';
+import { ProfileOverview } from '../../features/profile/components/ProfileOverview';
 import { ProfileHeaderCard } from '../../features/profile/components/ProfileHeaderCard';
-import { WovnnProCard } from '../../components/WovnnProCard';
 import { EmailVerifyBanner } from '../../components/EmailVerifyBanner';
 import { ProfilePhotoGallery } from '../../features/profile/components/ProfilePhotoGallery';
 import { ProfilePreview } from '../../features/profile/components/ProfilePreview';
@@ -33,7 +33,6 @@ import {
 import { getProfileCompletion } from '../../features/profile/profileCompletion';
 import { buildProfileForm, parseInterestInput } from '../../features/profile/profileForm';
 import { useAuth } from '../../hooks/useAuth';
-import { isProUser } from '../../utils/entitlements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { updateProfession, updateProfile } from '../../services/apiService';
 import { ProfessionPicker } from '../../components/ProfessionPicker';
@@ -166,7 +165,7 @@ export function ProfileScreen() {
   const { user, token, updateLocalUser } = useAuth();
   const [form, setForm] = useState(buildProfileForm(user));
   const [interestInput, setInterestInput] = useState((form.interests || []).join(', '));
-  const [mode, setMode] = useState('edit');
+  const [mode, setMode] = useState('overview');
   const [isSaving, setIsSaving] = useState(false);
   const completion = useMemo(
     () => getProfileCompletion({ ...form, interests: parseInterestInput(interestInput) }),
@@ -348,13 +347,6 @@ export function ProfileScreen() {
         </View>
 
         <AnimatedProfileSection index={0}>
-          <WovnnProCard
-            onGoPro={() => navigation.navigate('Paywall', { focus: 'pro' })}
-            proUntil={isProUser(user) ? user?.proExpiresAt : null}
-          />
-        </AnimatedProfileSection>
-
-        <AnimatedProfileSection index={0}>
           <ProfileHeaderCard
             completion={completion}
             mode={mode}
@@ -367,7 +359,11 @@ export function ProfileScreen() {
           />
         </AnimatedProfileSection>
 
-        {mode === 'preview' ? (
+        {mode === 'overview' ? (
+          <AnimatedProfileSection index={1}>
+            <ProfileOverview user={user} form={form} token={token} navigation={navigation} onEdit={() => changeMode('edit')} />
+          </AnimatedProfileSection>
+        ) : mode === 'preview' ? (
           <AnimatedProfileSection index={1}>
             <ProfilePreview
               form={{ ...form, interests: parseInterestInput(interestInput) }}
@@ -562,7 +558,7 @@ export function ProfileScreen() {
                 <Text style={styles.promptsSectionIcon}>{'\uD83D\uDCAC'}</Text>
                 <View>
                   <Text style={styles.promptsSectionTitle}>Prompts</Text>
-                  <Text style={styles.promptsSectionSub}>Show your personality with Hinge-style answers</Text>
+                  <Text style={styles.promptsSectionSub}>A few honest answers say more than any bio</Text>
                 </View>
               </View>
             </AnimatedProfileSection>
@@ -597,11 +593,9 @@ export function ProfileScreen() {
           </>
         )}
 
-        <Text style={styles.logout} onPress={() => navigation.navigate('Settings')}>
-          Settings & Account
-        </Text>
       </ScrollView>
 
+      {mode === 'edit' ? (
       <View style={[styles.stickySaveBar, { bottom: spacing.md + insets.bottom }]}>
         <Pressable onPress={handleSave} disabled={isSaving}>
           <LinearGradient
@@ -614,6 +608,7 @@ export function ProfileScreen() {
           </LinearGradient>
         </Pressable>
       </View>
+      ) : null}
       </View>
     </DarkBackground>
   );

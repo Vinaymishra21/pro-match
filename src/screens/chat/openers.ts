@@ -1,6 +1,6 @@
 // Conversation openers for an empty chat. Two kinds, per the product goal of
 // giving anyone (esp. a first mover) a better start than "hi":
-//   1. Prompt openers — riff on something from THEIR profile (Hinge-style).
+//   1. Prompt openers — riff on something from THEIR profile.
 //   2. Icebreakers — a few tasteful canned lines when their profile is sparse.
 import type { DiscoverProfile } from '../../types';
 

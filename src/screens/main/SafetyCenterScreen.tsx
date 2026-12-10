@@ -1,3 +1,5 @@
+import { Feather } from '@expo/vector-icons';
+import { GUIDES } from '../../constants/guides';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,7 +12,7 @@ import { updateSafety } from '../../services/apiService';
 import { ThemedStatusBar, useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
-import { typography } from '../../theme/typography';
+import { fonts, typography } from '../../theme/typography';
 import type { RootStackParamList, SafetySettings } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SafetyCenter'>;
@@ -33,11 +35,6 @@ function ToggleRow({ label, sub, value, onValueChange, disabled, last, styles, t
   );
 }
 
-const TIPS = [
-  'Keep chats inside Wovnn until you trust someone — sharing contact details early is a common scam signal.',
-  'Meet in public for a first date and tell a friend where you’ll be.',
-  'Block and report anyone who makes you uncomfortable — reports are reviewed and repeat offenders are removed.'
-];
 
 export function SafetyCenterScreen({ navigation }: Props) {
   const { user, token, refreshUser } = useAuth();
@@ -124,13 +121,22 @@ export function SafetyCenterScreen({ navigation }: Props) {
             />
           </View>
 
-          <Text style={styles.sectionTitle}>Staying safe</Text>
-          <View style={styles.card}>
-            {TIPS.map((tip, i) => (
-              <View key={i} style={[styles.tipRow, i === TIPS.length - 1 ? styles.rowLast : null]}>
-                <Text style={styles.tipDot}>•</Text>
-                <Text style={styles.tipText}>{tip}</Text>
-              </View>
+          <Text style={styles.sectionTitle}>Guides</Text>
+          <View style={guideStyles.grid}>
+            {GUIDES.filter((g) => g.topic === 'safety').map((g) => (
+              <Pressable
+                key={g.id}
+                onPress={() => navigation.navigate('Guide', { topic: 'safety', articleId: g.id })}
+                style={({ pressed }) => [styles.card, guideStyles.tile, pressed && { opacity: 0.8 }]}
+                accessibilityRole="button"
+                accessibilityLabel={g.title}
+              >
+                <Feather name={g.icon} size={18} color={colors.text} />
+                <Text style={[guideStyles.title, { color: colors.text }]}>{g.title}</Text>
+                <Text style={[guideStyles.sub, { color: colors.textMuted }]} numberOfLines={3}>
+                  {g.summary}
+                </Text>
+              </Pressable>
             ))}
           </View>
         </ScrollView>
@@ -218,3 +224,10 @@ const makeStyles = (c: ThemeColors, _mode: ThemeMode) =>
     tipDot: { ...typography.body, color: c.brandText, fontWeight: '900' },
     tipText: { ...typography.caption, color: c.textMuted, lineHeight: 20, flex: 1 }
   });
+
+const guideStyles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  tile: { width: '48.5%', minHeight: 150, gap: 8, marginBottom: 10 },
+  title: { fontFamily: fonts.display, fontSize: 16, lineHeight: 21 },
+  sub: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 }
+});

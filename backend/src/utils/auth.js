@@ -54,6 +54,7 @@ const PUBLIC_PROFILE_FIELDS = [
   'firstDateIdea',
   'weekendVibe',
   'customPrompts',
+  'vouches',
   'createdAt'
 ];
 

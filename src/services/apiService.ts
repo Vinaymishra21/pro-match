@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 import { apiRequest } from './apiClient';
 import type {
   ActiveProfessionsResponse,
+  VouchesResponse,
   AuthPayload,
   AuthResponse,
   BillingCatalog,
@@ -400,6 +401,18 @@ export function sendMessage(matchId: string, text: string, token: string) {
       method: 'POST',
       body: JSON.stringify({ text })
     },
+    token
+  );
+}
+
+export function getMyVouches(token: string) {
+  return apiRequest<VouchesResponse>('/vouches/me', { method: 'GET' }, token);
+}
+
+export function reviewVouch(id: string, status: 'approved' | 'hidden', token: string) {
+  return apiRequest<{ ok: boolean; shown: number }>(
+    `/vouches/${id}`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
     token
   );
 }

@@ -1,22 +1,24 @@
 import { StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { DiscoverScreen } from '../screens/main/DiscoverScreen';
 import { LikesScreen } from '../screens/main/LikesScreen';
 import { MatchesScreen } from '../screens/main/MatchesScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
 import { useTheme } from '../theme/ThemeProvider';
+import { fonts } from '../theme/typography';
 import { useUnread } from '../context/UnreadContext';
 import type { MainTabParamList } from '../types';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 const tabIcon = {
-  Discover: 'travel-explore',
-  Likes: 'auto-awesome',
-  Matches: 'favorite',
-  Profile: 'person'
+  Discover: 'compass',
+  Likes: 'heart',
+  Matches: 'message-circle',
+  Profile: 'user'
 } as const;
 
 export function MainTabNavigator() {
@@ -30,20 +32,33 @@ export function MainTabNavigator() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: colors.text,
+        tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
           elevation: 0,
-          height: 56 + bottomPad,
-          paddingTop: 6,
+          height: 60 + bottomPad,
+          paddingTop: 8,
           paddingBottom: bottomPad
         },
-        tabBarLabelStyle: { fontWeight: '700', fontSize: 11 },
-        tabBarIcon: ({ color, size }) => (
-          <MaterialIcons name={tabIcon[route.name]} size={size} color={color} />
+        tabBarLabelStyle: { fontFamily: fonts.sansSemiBold, fontSize: 10.5, letterSpacing: 0.3 },
+        tabBarBadgeStyle: { backgroundColor: colors.primary, fontFamily: fonts.sansBold, fontSize: 10 },
+        // Thin line icon; the active tab gets a small claret thread under it.
+        tabBarIcon: ({ color, focused }) => (
+          <View style={{ alignItems: 'center' }}>
+            <Feather name={tabIcon[route.name]} size={21} color={color} />
+            <View
+              style={{
+                marginTop: 4,
+                width: 14,
+                height: 2,
+                borderRadius: 1,
+                backgroundColor: focused ? colors.primary : 'transparent'
+              }}
+            />
+          </View>
         )
       })}
     >

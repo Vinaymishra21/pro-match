@@ -177,7 +177,24 @@ const userSchema = new Schema(
     referralRewarded: { type: Boolean, default: false },
     // Guards the one-time welcome boost (granted when the profile first becomes
     // discoverable, so the boost window isn't wasted during onboarding).
-    welcomeBoostGranted: { type: Boolean, default: false }
+    welcomeBoostGranted: { type: Boolean, default: false },
+
+    // --- Friend vouches ----------------------------------------------------
+    // Code in this user's public "write about me" link (generated lazily).
+    vouchCode: { type: String, unique: true, sparse: true, trim: true },
+    // Approved vouches shown on the profile (max 3; pending ones live in Vouch).
+    vouches: {
+      type: [
+        {
+          vouchId: { type: Schema.Types.ObjectId, ref: 'Vouch' },
+          friendName: String,
+          relation: String,
+          prompt: String,
+          answer: String
+        }
+      ],
+      default: []
+    }
   },
   { timestamps: true, toJSON, toObject: toJSON }
 );
@@ -186,5 +203,8 @@ const userSchema = new Schema(
 // the geo field entirely (see the `geo` default above), so users without
 // coordinates neither break the index nor appear at [0,0].
 userSchema.index({ geo: '2dsphere' });
+// Hot paths: the profession deck filter and the "who blocked me" lookup.
+userSchema.index({ profession: 1, age: 1 });
+userSchema.index({ blockedUsers: 1 });
 
 module.exports = mongoose.model('User', userSchema);

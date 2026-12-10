@@ -8,6 +8,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
 import { ReportSheet } from '../../components/ReportSheet';
+import { EmptyState } from '../../components/EmptyState';
+import { useBoost } from '../../hooks/useBoost';
+import { isProUser } from '../../utils/entitlements';
 import { useAuth } from '../../hooks/useAuth';
 import { blockUser, getMatches, unmatch } from '../../services/apiService';
 import { professionTheme } from '../../theme/professionTheme';
@@ -23,7 +26,8 @@ type Props = CompositeScreenProps<
 >;
 
 export function MatchesScreen({ navigation }: Props) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { busy: boostBusy, activate: activateBoost } = useBoost();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const topPad = useTopInset();
@@ -136,11 +140,19 @@ export function MatchesScreen({ navigation }: Props) {
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyEmoji}>💫</Text>
-            <Text style={styles.emptyTitle}>No matches yet</Text>
-            <Text style={styles.emptyText}>Keep swiping on Discover to find your professional match.</Text>
-          </View>
+          error ? null : (
+            <EmptyState
+              icon="message-circle"
+              title="Your first match is close"
+              body="When a like is mutual, the conversation opens here. A Boost puts you at the front of the deck for half an hour."
+              primary={{ title: boostBusy ? 'Boosting…' : 'Boost my profile', icon: 'zap', onPress: activateBoost }}
+              secondary={
+                isProUser(user)
+                  ? { title: 'Read the Wovnn Guide', icon: 'book-open', onPress: () => navigation.navigate('Guide', { topic: 'profile' }) }
+                  : { title: 'See Wovnn Pro', icon: 'star', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
+              }
+            />
+          )
         }
         renderItem={({ item }) => {
           const theme = professionTheme(item.user.profession);

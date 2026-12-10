@@ -30,7 +30,6 @@ import { ChevronUpIcon, CloseIcon, HeartIcon, StarIcon, UndoIcon } from '../../c
 import { PROFESSIONS } from '../../constants/professions';
 import { useAuth } from '../../hooks/useAuth';
 import {
-  activateBoost,
   getActiveProfessions,
   getDiscoverProfiles,
   swipeProfile,
@@ -43,7 +42,8 @@ import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProv
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
 import { fonts, typography } from '../../theme/typography';
-import type { BoostState, DiscoverProfile, MainTabParamList, RootStackParamList, UnlockState } from '../../types';
+import { useBoost } from '../../hooks/useBoost';
+import type { DiscoverProfile, MainTabParamList, RootStackParamList, UnlockState } from '../../types';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Discover'>,
@@ -76,8 +76,7 @@ export function DiscoverScreen({ navigation }: Props) {
   const [superToast, setSuperToast] = useState<{ id: number; name?: string } | null>(null);
   // Full-screen profile detail (opened by tapping the card).
   const [detailOpen, setDetailOpen] = useState(false);
-  const [boost, setBoost] = useState<BoostState | null>(null);
-  const [boostBusy, setBoostBusy] = useState(false);
+  const { boost, setBoost, busy: boostBusy, activate: handleBoost } = useBoost();
   const [nowMs, setNowMs] = useState(Date.now());
   // Professions that actually have browsable accounts (most active first).
   // Empty until loaded — the selector falls back to the static PROFESSIONS list.
@@ -306,39 +305,6 @@ export function DiscoverScreen({ navigation }: Props) {
   }
 
   // Boost: spotlight myself at the front of the deck for a window.
-  async function handleBoost() {
-    if (boostBusy) return;
-    if (boost?.active) {
-      const mins = Math.max(1, Math.ceil((boost.remainingMs || 0) / 60000));
-      Alert.alert('Boost active ⚡', `You’re spotlighted for about ${mins} more minute${mins !== 1 ? 's' : ''}.`);
-      return;
-    }
-    try {
-      setBoostBusy(true);
-      const res = await activateBoost(token);
-      setBoost(res.boost);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Boost on ⚡', `You’re at the front of the deck for ${res.durationMinutes} minutes.`);
-    } catch (boostError) {
-      const err = boostError as ApiError;
-      if (err.code === 'INSUFFICIENT_BOOST') {
-        Alert.alert(
-          'Boost needs credits ⚡',
-          'Boost puts you at the front of the deck. Pro includes a free Boost every week, or get credits to pay as you go.',
-          [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Get credits', onPress: () => navigation.navigate('Paywall', { focus: 'credits' }) },
-            { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
-          ]
-        );
-      } else {
-        Alert.alert('Could not boost', err.message);
-      }
-    } finally {
-      setBoostBusy(false);
-    }
-  }
-
   // Rewind the last swipe: restores that person to the top of the deck.
   async function handleUndo() {
     if (submitting) return;

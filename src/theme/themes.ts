@@ -1,19 +1,9 @@
-// Unified theme palettes for the light/dark theme system.
+// Unified theme palettes for the light/dark theme system. Every screen reads
+// these via useTheme(); change colours here, not in screens.
 //
-// `ThemeColors` is the UNION of the keys in theme/darkColors.ts and
-// theme/colorsDark.ts, so BOTH existing import styles resolve against one
-// object during the phased conversion:
-//
-//   darkColors.bg / darkColors.brandText / ...   → colors.bg / colors.brandText
-//   colorsDark.background / colorsDark.inputBg   → colors.background / colors.inputBg
-//
-// `darkTheme` values are copied EXACTLY from those two modules — dark mode must
-// stay pixel-identical to the pre-theming app. `lightTheme` is the new premium
-// light palette (warm cream, deep ink, same coral/pink brand).
-//
-// darkColors.ts / colorsDark.ts still exist and are still imported by the
-// screens that haven't been converted yet; do not delete them until every
-// screen reads from useTheme() instead.
+// Visual language ("Atelier"): see the palette notes above darkTheme below.
+// Signature details live in components: WovenBackdrop (soft radial glows + a
+// faint woven-thread texture) and GradientButton's `ink` variant.
 
 import { Platform } from 'react-native';
 
@@ -73,107 +63,113 @@ export type ThemeColors = {
   orbBottom: string;
   /** shadowColor for elevation — light mode uses gentle shadows where dark uses glows. */
   shadow: string;
+
+  // Atelier — the quiet luxury primary: a solid ink pill (ivory in dark mode).
+  /** Fill for the primary "ink" button / active chip. */
+  ink: string;
+  /** Text/icon colour on an `ink` fill. */
+  onInk: string;
+  /** Champagne hairline for premium/Pro surfaces. */
+  champagneLine: string;
 };
 
 // ————————————————————————————————————————————————————————————————————————
-// DARK — values copied verbatim from darkColors.ts + colorsDark.ts.
-// DO NOT tweak: dark mode must render pixel-identical to the current app.
+// ATELIER palette (Dec 2026 redesign). Quiet luxury: ivory paper + aubergine
+// ink, a deep claret-rose brand used sparingly (hearts, likes, key moments),
+// and champagne for Pro. Primary actions are solid ink pills, not gradients.
+// Text tiers meet WCAG AA on `bg` except `textFaint` (decorative).
 // ————————————————————————————————————————————————————————————————————————
 export const darkTheme: ThemeColors = {
-  // Backgrounds
-  bg: '#0E0B14', // darkColors.bg
-  background: '#0E0B14', // colorsDark.background
-  bgGradient: ['#1A0A1E', '#0E0B14', '#1A0614'], // darkColors.bgGradient
-  card: '#1C1528', // darkColors.card = colorsDark.card
-  surface: 'rgba(255,255,255,0.06)', // darkColors.surface = colorsDark.surface
-  surfaceStrong: 'rgba(255,255,255,0.09)', // darkColors.surfaceStrong = colorsDark.surfaceStrong
-  inputBg: 'rgba(255,255,255,0.06)', // colorsDark.inputBg
+  // Backgrounds — midnight aubergine, never pure black
+  bg: '#0D0A10',
+  background: '#0D0A10',
+  bgGradient: ['#16101B', '#0D0A10', '#140B12'],
+  card: '#18121D',
+  surface: 'rgba(246,241,234,0.05)',
+  surfaceStrong: 'rgba(246,241,234,0.08)',
+  inputBg: 'rgba(246,241,234,0.05)',
 
-  // Text
-  text: '#FFFFFF', // darkColors.text = colorsDark.text
-  textDim: 'rgba(255,255,255,0.7)', // darkColors.textDim
-  textMuted: 'rgba(255,255,255,0.45)', // darkColors.textMuted = colorsDark.textMuted
-  textFaint: 'rgba(255,255,255,0.3)', // darkColors.textFaint
-
-  // Lines
-  border: 'rgba(255,255,255,0.1)', // darkColors.border = colorsDark.border
-  borderStrong: 'rgba(255,255,255,0.16)', // darkColors.borderStrong
-
-  // Brand
-  primary: '#E8415A', // darkColors.primary = colorsDark.primary
-  primary2: '#C0305F', // darkColors.primary2
-  secondary: '#F08090', // colorsDark.secondary (= darkColors.brandText)
-  brandGradient: ['#E8415A', '#C0305F'], // darkColors.brandGradient
-  brandText: '#F08090', // darkColors.brandText
-  brandSoft: 'rgba(232,65,90,0.15)', // darkColors.brandSoft
-  brandBorder: 'rgba(232,65,90,0.4)', // darkColors.brandBorder
-
-  // Gold
-  gold: '#FBBF24', // darkColors.gold = colorsDark.gold
-  goldGradient: ['#FBBF24', '#F59E0B'], // darkColors.goldGradient
-
-  // Semantic
-  success: '#34D399', // darkColors.success
-  danger: '#FB7185', // darkColors.danger
-
-  white: '#FFFFFF', // darkColors.white = colorsDark.white
-
-  // Ambient — the exact values DarkBackground has always hardcoded
-  orbTop: 'rgba(232,65,90,0.15)',
-  orbBottom: 'rgba(180,60,200,0.12)',
-  shadow: '#000000'
-};
-
-// ————————————————————————————————————————————————————————————————————————
-// LIGHT — new premium palette: warm editorial cream, deep plum ink, the SAME
-// coral/pink brand gradient so identity is constant across modes. Translucent
-// washes flip from white-on-dark to ink-on-cream. Text tiers meet WCAG AA on
-// `bg` except `textFaint` (decorative, mirrors dark's 0.3 white).
-// ————————————————————————————————————————————————————————————————————————
-export const lightTheme: ThemeColors = {
-  // Backgrounds
-  bg: '#FAF6F0', // warm cream — deliberately not pure white
-  background: '#FAF6F0',
-  bgGradient: ['#F7EFF6', '#FAF6F0', '#FBEFEA'], // faint lilac → cream → warm blush (mirrors dark's violet → base → pink)
-  card: '#FFFDFB', // warm white card, lifts off the cream bg
-  surface: 'rgba(35,26,47,0.05)', // translucent INK wash (dark uses translucent white)
-  surfaceStrong: 'rgba(35,26,47,0.08)',
-  inputBg: 'rgba(35,26,47,0.05)', // = surface, mirroring dark where inputBg === surface
-
-  // Text — deep plum ink, not pure black
-  text: '#231A2F', // ~15.2:1 on bg
-  textDim: 'rgba(35,26,47,0.78)', // ~8:1
-  textMuted: 'rgba(35,26,47,0.62)', // ~4.6:1 (AA)
-  textFaint: 'rgba(35,26,47,0.42)', // decorative only
+  // Text — warm ivory, not pure white
+  text: '#F6F1EA',
+  textDim: 'rgba(246,241,234,0.76)',
+  textMuted: 'rgba(246,241,234,0.52)',
+  textFaint: 'rgba(246,241,234,0.32)',
 
   // Lines
-  border: 'rgba(35,26,47,0.12)',
-  borderStrong: 'rgba(35,26,47,0.2)',
+  border: 'rgba(246,241,234,0.09)',
+  borderStrong: 'rgba(246,241,234,0.16)',
 
-  // Brand — same coral/pink as dark
-  primary: '#E8415A',
-  primary2: '#C0305F',
-  secondary: '#C42B48', // = brandText, mirroring dark's aliasing
-  brandGradient: ['#E8415A', '#C0305F'],
-  brandText: '#C42B48', // deepened coral so brand TEXT stays AA on cream (~5.2:1)
-  brandSoft: 'rgba(232,65,90,0.10)',
-  brandBorder: 'rgba(232,65,90,0.35)',
+  // Brand — claret rose
+  primary: '#E0566C',
+  primary2: '#A8304D',
+  secondary: '#EE8E9D',
+  brandGradient: ['#E0566C', '#A8304D'],
+  brandText: '#EE8E9D',
+  brandSoft: 'rgba(224,86,108,0.14)',
+  brandBorder: 'rgba(224,86,108,0.38)',
 
-  // Gold — deepened so premium accents read on cream (~4.7:1)
-  gold: '#B45309',
-  goldGradient: ['#F59E0B', '#D97706'],
+  // Champagne
+  gold: '#D9B878',
+  goldGradient: ['#EAD5A4', '#C49B57'],
 
-  // Semantic — deepened for AA on cream
-  success: '#047857', // ~5.1:1
-  danger: '#BE123C', // ~5.9:1
+  success: '#6FCF9B',
+  danger: '#F08A96',
 
   white: '#FFFFFF',
 
-  // Ambient — soft blush/lilac orbs, gentle ink shadow instead of glow.
-  orbTop: 'rgba(232,65,90,0.09)',
-  orbBottom: 'rgba(180,60,200,0.06)',
-  // iOS applies this at shadowOpacity ~0.06 (a subtle premium shadow). Android's
-  // `elevation` ignores shadowOpacity and renders the color hard, so the dark ink
-  // becomes an ugly halo on cream — use a soft light tone there instead.
-  shadow: Platform.OS === 'android' ? '#C0B4CC' : '#2A1F35'
+  orbTop: 'rgba(224,86,108,0.16)',
+  orbBottom: 'rgba(196,155,87,0.10)',
+  shadow: '#000000',
+
+  ink: '#F6F1EA',
+  onInk: '#14101A',
+  champagneLine: 'rgba(217,184,120,0.32)'
+};
+
+export const lightTheme: ThemeColors = {
+  // Backgrounds — ivory paper with a warm white card
+  bg: '#F7F3ED',
+  background: '#F7F3ED',
+  bgGradient: ['#F9F4EE', '#F7F3ED', '#F5EEE8'],
+  card: '#FFFDF9',
+  surface: 'rgba(26,20,32,0.045)',
+  surfaceStrong: 'rgba(26,20,32,0.075)',
+  inputBg: 'rgba(26,20,32,0.045)',
+
+  // Text — aubergine ink
+  text: '#1A1420', // ~16:1 on bg
+  textDim: 'rgba(26,20,32,0.78)',
+  textMuted: 'rgba(26,20,32,0.60)', // AA
+  textFaint: 'rgba(26,20,32,0.38)',
+
+  // Lines — hairlines carry the layout, not heavy fills
+  border: 'rgba(26,20,32,0.09)',
+  borderStrong: 'rgba(26,20,32,0.17)',
+
+  // Brand — deeper claret so it reads as couture, not candy
+  primary: '#C23A52',
+  primary2: '#8E2440',
+  secondary: '#A42C45',
+  brandGradient: ['#C9425A', '#8E2440'],
+  brandText: '#A42C45', // AA on ivory
+  brandSoft: 'rgba(194,58,82,0.08)',
+  brandBorder: 'rgba(194,58,82,0.30)',
+
+  // Champagne — text tone deepened for AA on ivory
+  gold: '#8A6424',
+  goldGradient: ['#E8D3A2', '#C49B57'],
+
+  success: '#2F6B4F',
+  danger: '#B42335',
+
+  white: '#FFFFFF',
+
+  orbTop: 'rgba(194,58,82,0.07)',
+  orbBottom: 'rgba(196,155,87,0.10)',
+  // Android elevation renders shadowColor hard (ignores opacity) — keep it soft there.
+  shadow: Platform.OS === 'android' ? '#B9AEBF' : '#1A1420',
+
+  ink: '#1A1420',
+  onInk: '#F7F3ED',
+  champagneLine: 'rgba(138,100,36,0.28)'
 };

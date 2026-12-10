@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
+import { VerifiedTick } from '../../components/VerifiedTick';
 import { ReportSheet } from '../../components/ReportSheet';
 import { useAuth } from '../../hooks/useAuth';
 import { useUnread } from '../../context/UnreadContext';
@@ -278,7 +279,10 @@ export function ChatScreen({ route, navigation }: Props) {
             <Text style={styles.backChevron}>‹</Text>
           </Pressable>
           <View style={styles.headerCenter}>
-            <Text style={styles.heading} numberOfLines={1}>{matchName}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+              <Text style={[styles.heading, { flexShrink: 1 }]} numberOfLines={1}>{matchName}</Text>
+              {otherUser?.professionVerified ? <VerifiedTick size={15} /> : null}
+            </View>
             <Text style={[styles.headerSub, otherTyping && styles.headerSubActive]} numberOfLines={1}>
               {otherTyping
                 ? 'typing…'

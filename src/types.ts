@@ -3,7 +3,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 export type AuthMode = 'login' | 'register';
 export type AuthMethod = 'email' | 'phone';
 export type SwipeAction = 'like' | 'pass';
-export type ProfileScreenMode = 'edit' | 'preview';
+export type ProfileScreenMode = 'overview' | 'edit' | 'preview';
 
 export interface User {
   id?: string;
@@ -30,6 +30,8 @@ export interface User {
   professionVerified?: boolean;
   verificationStatus?: 'none' | 'pending' | 'verified' | 'rejected';
   customPrompts?: { prompt: string; answer: string }[];
+  /** Friend vouches the user approved (max 3). */
+  vouches?: { friendName: string; relation?: string; prompt: string; answer: string }[];
   education?: string;
   company?: string;
   jobTitle?: string;
@@ -390,4 +392,22 @@ export type RootStackParamList = {
   Settings: undefined;
   Referral: undefined;
   SafetyCenter: undefined;
+  Guide: { topic?: 'profile' | 'safety'; articleId?: string } | undefined;
+  Vouches: undefined;
 };
+
+export interface VouchRecord {
+  id: string;
+  friendName: string;
+  relation: string;
+  prompt: string;
+  answer: string;
+  status: 'pending' | 'approved' | 'hidden';
+  createdAt: string;
+}
+
+export interface VouchesResponse {
+  link: string;
+  maxShown: number;
+  vouches: VouchRecord[];
+}

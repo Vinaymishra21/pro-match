@@ -10,6 +10,8 @@ import { PaywallScreen } from '../screens/billing/PaywallScreen';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
 import { ReferralScreen } from '../screens/main/ReferralScreen';
 import { SafetyCenterScreen } from '../screens/main/SafetyCenterScreen';
+import { GuideScreen } from '../screens/main/GuideScreen';
+import { VouchesScreen } from '../screens/main/VouchesScreen';
 import { useTheme } from '../theme/ThemeProvider';
 import type { RootStackParamList } from '../types';
 
@@ -54,6 +56,8 @@ export function RootNavigator() {
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="Referral" component={ReferralScreen} />
           <Stack.Screen name="SafetyCenter" component={SafetyCenterScreen} />
+          <Stack.Screen name="Guide" component={GuideScreen} />
+          <Stack.Screen name="Vouches" component={VouchesScreen} />
         </>
       )}
     </Stack.Navigator>

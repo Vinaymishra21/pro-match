@@ -211,6 +211,25 @@ export function ProfileDetailModal({
               </View>
             ) : null}
 
+            {profile.vouches?.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Friends say</Text>
+                <Underline />
+                <View style={{ gap: 12 }}>
+                  {profile.vouches.map((v, i) => (
+                    <View key={`${v.friendName}-${i}`} style={styles.promptCard}>
+                      <Text style={styles.promptQ}>{v.prompt}</Text>
+                      <Text style={styles.promptA}>“{v.answer}”</Text>
+                      <Text style={[styles.promptQ, { marginTop: 8 }]}>
+                        — {v.friendName}
+                        {v.relation ? `, ${v.relation.toLowerCase()}` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {photos.length > 1 ? (
               <View style={styles.section}>
                 <Text style={styles.sectionLabel}>More photos</Text>

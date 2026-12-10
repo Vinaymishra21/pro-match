@@ -92,7 +92,7 @@ export function ReferralScreen({ navigation }: Props) {
               </Text>
             </View>
 
-            <GradientButton title="Share invite" icon="📤" onPress={onShare} />
+            <GradientButton title="Share invite" icon="share-2" onPress={onShare} />
 
             <View style={styles.statRow}>
               <Text style={styles.statNum}>{info.referredCount}</Text>

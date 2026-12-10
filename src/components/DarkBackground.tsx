@@ -1,63 +1,51 @@
 import { type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
-import type { ThemeColors } from '../theme/themes';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useTheme } from '../theme/ThemeProvider';
 
-// The full-screen app backdrop: a diagonal gradient with two soft orbs (brand
-// pink top-left, violet bottom-right). In dark mode this renders the original
-// premium night design pixel-for-pixel; in light mode the same geometry gets a
-// cream wash and gentler blush/lilac orbs. `orbColor` lets a screen tint the
-// top orb to the active profession for the PRISM touch.
-export function DarkBackground({
-  children,
-  orbColor
-}: {
-  children: ReactNode;
-  orbColor?: string;
-}) {
-  const { colors } = useTheme();
-  const styles = useThemedStyles(makeStyles);
-  // Default top-orb tint comes from the palette (dark value is the exact
-  // 'rgba(232,65,90,0.15)' this component always used).
-  const topOrbColor = orbColor ?? colors.orbTop;
+// The app backdrop ("Atelier"): an ivory/midnight base, two soft radial glows
+// with a true falloff (no hard-edged circles), and a faint woven-thread texture
+// across the top that fades out — Wovnn's quiet signature. `orbColor` tints the
+// top glow (e.g. to the active profession). Name kept for existing imports.
+export function DarkBackground({ children, orbColor }: { children: ReactNode; orbColor?: string }) {
+  const { colors, mode } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const thread = mode === 'dark' ? 'rgba(246,241,234,0.045)' : 'rgba(26,20,32,0.04)';
+  const band = Math.min(360, height * 0.42);
 
   return (
-    <View style={styles.root}>
-      <LinearGradient
-        colors={colors.bgGradient}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {/* glowing orbs */}
-      <View style={[styles.orb, styles.orbTop, { backgroundColor: 'transparent' }]}>
-        <LinearGradient
-          colors={[topOrbColor, 'transparent']}
-          start={{ x: 0.5, y: 0.5 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.orbFill}
-        />
-      </View>
-      <View style={[styles.orb, styles.orbBottom]}>
-        <LinearGradient
-          colors={[colors.orbBottom, 'transparent']}
-          start={{ x: 0.5, y: 0.5 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.orbFill}
-        />
-      </View>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="glowTop" cx="0.1" cy="0.02" r="0.75">
+            <Stop offset="0" stopColor={orbColor ?? colors.orbTop} stopOpacity="1" />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="glowBottom" cx="0.95" cy="0.9" r="0.7">
+            <Stop offset="0" stopColor={colors.orbBottom} stopOpacity="1" />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
+          </RadialGradient>
+          {/* Two diagonal thread sets crossing = a loose weave. */}
+          <Pattern id="weave" width="14" height="14" patternUnits="userSpaceOnUse">
+            <Path d="M0 14 L14 0 M-3.5 3.5 L3.5 -3.5 M10.5 17.5 L17.5 10.5" stroke={thread} strokeWidth="1" />
+            <Path d="M0 0 L14 14" stroke={thread} strokeWidth="0.6" />
+          </Pattern>
+          <LinearGradient id="weaveFade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.bg} stopOpacity="0" />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity="1" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width={width} height={height} fill="url(#glowTop)" />
+        <Rect x="0" y="0" width={width} height={height} fill="url(#glowBottom)" />
+        <Rect x="0" y="0" width={width} height={band} fill="url(#weave)" />
+        <Rect x="0" y="0" width={width} height={band} fill="url(#weaveFade)" />
+      </Svg>
       <View style={styles.content}>{children}</View>
     </View>
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    root: { flex: 1, backgroundColor: c.bg },
-    content: { flex: 1 },
-    orb: { position: 'absolute', borderRadius: 999, overflow: 'hidden' },
-    orbFill: { flex: 1, borderRadius: 999 },
-    orbTop: { top: -90, left: -90, width: 280, height: 280 },
-    orbBottom: { bottom: 80, right: -90, width: 300, height: 300 }
-  });
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { flex: 1 }
+});
