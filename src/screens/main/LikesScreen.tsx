@@ -1,13 +1,12 @@
 import { EmptyState } from '../../components/EmptyState';
-import { useCallback, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  Image,
+  FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View
@@ -18,6 +17,8 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
+import { Image } from 'expo-image';
+import { Feather } from '@expo/vector-icons';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
 import { MatchCelebration, type MatchInfo } from '../../components/MatchCelebration';
@@ -27,11 +28,10 @@ import { useAuth } from '../../hooks/useAuth';
 import { getIncomingLikes, revealLiker, swipeProfile } from '../../services/apiService';
 import { ApiError } from '../../services/apiClient';
 import { professionTheme } from '../../theme/professionTheme';
-import { gradients } from '../../theme/gradients';
-import { useTheme, useThemedStyles } from '../../theme/ThemeProvider';
+import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
-import { fonts, typography } from '../../theme/typography';
+import { fonts } from '../../theme/typography';
 import type { DiscoverProfile, IncomingLike, MainTabParamList, RootStackParamList } from '../../types';
 
 type Props = CompositeScreenProps<
@@ -41,11 +41,11 @@ type Props = CompositeScreenProps<
 
 const COLUMN_GAP = spacing.md;
 const CARD_WIDTH = (Dimensions.get('window').width - spacing.lg * 2 - COLUMN_GAP) / 2;
-// Explicit height (was `aspectRatio: 0.74`). The revealed card has ONLY
-// absolutely-positioned children, so it has no intrinsic height — if Yoga
-// doesn't resolve the aspect ratio it collapses to 0 and the card vanishes.
-// The blurred card never hit this because `mystery` is an in-flow flex child.
+// Explicit height (not aspectRatio): the revealed card has only absolutely
+// positioned children, so it has no intrinsic height to resolve against.
 const CARD_HEIGHT = CARD_WIDTH / 0.74;
+// Tab focus refetches are skipped if the last good load is this fresh.
+const FOCUS_STALE_MS = 30_000;
 
 // "An" before vowel-initial professions ("An Architect"), "A" otherwise.
 // Mirrors the server's teaser phrasing — this is only the fallback.
@@ -71,6 +71,7 @@ export function LikesScreen({ navigation }: Props) {
   // liked you, so liking back is always a match; passing removes them.
   const [detail, setDetail] = useState<IncomingLike | null>(null);
   const [celebration, setCelebration] = useState<(MatchInfo & { matchId: string }) | null>(null);
+  const lastLoadRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +81,7 @@ export function LikesScreen({ navigation }: Props) {
       setCredits(res.credits);
       setRevealCost(res.revealCost);
       setError('');
+      lastLoadRef.current = Date.now();
     } catch (err) {
       // Surface the failure instead of showing a false "no likes" empty state.
       setError((err as Error).message || "Couldn't load your likes.");
@@ -91,9 +93,15 @@ export function LikesScreen({ navigation }: Props) {
 
   useFocusEffect(
     useCallback(() => {
+      if (Date.now() - lastLoadRef.current < FOCUS_STALE_MS) return;
       load();
     }, [load])
   );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    load();
+  }, [load]);
 
   function removeLike(likerId: string) {
     setLikes((prev) => prev.filter((l) => l.likerId !== likerId));
@@ -136,155 +144,162 @@ export function LikesScreen({ navigation }: Props) {
     }
   }
 
-  function confirmReveal(like: IncomingLike) {
-    if (credits < revealCost) {
-      Alert.alert(
-        'Not enough credits',
-        `Revealing one person costs ${revealCost} credits (you have ${credits}). Pro shows everyone who likes you — no reveal costs.`,
-        [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Get credits', onPress: () => navigation.navigate('Paywall', { focus: 'credits' }) },
-          { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
-        ]
-      );
-      return;
-    }
+  const doReveal = useCallback(
+    async (like: IncomingLike) => {
+      try {
+        setRevealingId(like.likerId);
+        const res = await revealLiker(like.likerId, token);
+        setCredits(res.credits);
+        // Optimistic: open the tapped card immediately. Merge into the LATEST list
+        // by likerId so previously-revealed cards are never dropped.
+        setLikes((prev) => prev.map((l) => (l.likerId === like.likerId ? { ...l, ...res.liker } : l)));
+        // Reconcile with the server (source of truth).
+        load();
+      } catch (err) {
+        const e = err as ApiError;
+        // Out of credits → straight to the buy-credits / Pro paywall.
+        if (e.code === 'INSUFFICIENT_CREDITS') {
+          navigation.navigate('Paywall', { focus: 'credits' });
+          return;
+        }
+        Alert.alert('Could not reveal', e.message);
+      } finally {
+        setRevealingId(null);
+      }
+    },
+    [token, load, navigation]
+  );
 
-    Alert.alert(
-      'Reveal this person?',
-      `Spend ${revealCost} credits to see who in ${like.profession} liked you. Pro shows everyone who likes you — no credits needed.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) },
-        { text: `Reveal (${revealCost})`, onPress: () => doReveal(like) }
-      ]
-    );
-  }
-
-  async function doReveal(like: IncomingLike) {
-    try {
-      setRevealingId(like.likerId);
-      const res = await revealLiker(like.likerId, token);
-      setCredits(res.credits);
-      // Optimistic: open the tapped card immediately. Merge into the LATEST list
-      // by likerId so previously-revealed cards are never dropped.
-      setLikes((prev) =>
-        prev.map((l) => (l.likerId === like.likerId ? { ...l, ...res.liker } : l))
-      );
-      // Reconcile with the server (source of truth) so every already-revealed
-      // like stays revealed regardless of local state.
-      load();
-    } catch (err) {
-      const e = err as ApiError;
-      // Out of credits → straight to the buy-credits / Pro paywall.
-      if (e.code === 'INSUFFICIENT_CREDITS') {
-        navigation.navigate('Paywall', { focus: 'credits' });
+  const confirmReveal = useCallback(
+    (like: IncomingLike) => {
+      if (credits < revealCost) {
+        Alert.alert(
+          'Not enough credits',
+          `Revealing one person costs ${revealCost} credits (you have ${credits}). Pro shows everyone who likes you — no reveal costs.`,
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Get credits', onPress: () => navigation.navigate('Paywall', { focus: 'credits' }) },
+            { text: 'Go Pro', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
+          ]
+        );
         return;
       }
-      Alert.alert('Could not reveal', e.message);
-    } finally {
-      setRevealingId(null);
-    }
-  }
+      Alert.alert(
+        'Reveal this person?',
+        `Spend ${revealCost} credits to see who in ${like.profession} liked you. Pro shows everyone who likes you — no credits needed.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Go Pro', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) },
+          { text: `Reveal (${revealCost})`, onPress: () => doReveal(like) }
+        ]
+      );
+    },
+    [credits, revealCost, navigation, doReveal]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: IncomingLike }) => (
+      <LikeCard
+        like={item}
+        revealing={revealingId === item.likerId}
+        revealCost={revealCost}
+        onReveal={confirmReveal}
+        onOpen={setDetail}
+      />
+    ),
+    [revealingId, revealCost, confirmReveal]
+  );
 
   const blurredCount = likes.filter((l) => l.blurred).length;
 
-  return (
-    <DarkBackground orbColor="rgba(139,92,246,0.22)">
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: topPad + spacing.md }
-        ]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              load();
-            }}
-            tintColor={colors.primary}
-          />
-        }
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.kicker}>WHO LIKES YOU</Text>
-          <Text style={styles.title}>
-            {likes.length > 0 ? `${likes.length} ` : ''}
-            {likes.length === 1 ? 'person likes you' : 'people like you'} 💘
-          </Text>
-          {!isPro ? (
-            <Pressable
-              style={({ pressed }) => [styles.creditChip, pressed ? { opacity: 0.6 } : null]}
-              onPress={() => navigation.navigate('Paywall', { focus: 'credits' })}
-            >
-              <Text style={styles.creditChipText}>🪙 {credits} credits ›</Text>
-            </Pressable>
-          ) : (
-            <View style={[styles.creditChip, styles.proChip]}>
-              <Text style={styles.creditChipText}>⭐ PRO · everyone unlocked</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Pro upsell banner (only when there are blurred likes) */}
-        {!isPro && blurredCount > 0 ? (
-          <Pressable onPress={() => navigation.navigate('Paywall', { focus: 'pro' })}>
-            <LinearGradient
-              colors={gradients.gold}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.upsell}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.upsellTitle}>See everyone at once ⭐</Text>
-                <Text style={styles.upsellSub}>
-                  Go Pro to unblur all {blurredCount} {blurredCount === 1 ? 'like' : 'likes'} instantly.
-                </Text>
-              </View>
-              <Text style={styles.upsellArrow}>→</Text>
-            </LinearGradient>
+  const header = (
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.kicker}>WHO LIKES YOU</Text>
+        <Text style={styles.title}>
+          {likes.length > 0 ? `${likes.length} ` : ''}
+          {likes.length === 1 ? 'person likes you' : 'people like you'}
+        </Text>
+        {!isPro ? (
+          <Pressable
+            style={({ pressed }) => [styles.pill, pressed ? { opacity: 0.6 } : null]}
+            onPress={() => navigation.navigate('Paywall', { focus: 'credits' })}
+            accessibilityRole="button"
+            accessibilityLabel={`${credits} credits. Get more credits`}
+          >
+            <Feather name="disc" size={13} color={colors.gold} />
+            <Text style={styles.pillText}>{credits} credits</Text>
+            <Feather name="chevron-right" size={14} color={colors.textMuted} />
           </Pressable>
-        ) : null}
-
-        {/* Content */}
-        {loading ? (
-          <View style={styles.center}>
-            <WovnnLoader message="Loading your likes" />
-          </View>
-        ) : error && likes.length === 0 ? (
-          <EmptyState
-            compact
-            icon="wifi-off"
-            title="Couldn't load your likes"
-            body="Check your connection and try again."
-            primary={{ title: 'Try again', icon: 'refresh-cw', onPress: load }}
-          />
-        ) : likes.length === 0 ? (
-          <EmptyState
-            icon="heart"
-            title="Likes will gather here"
-            body="Clear photos and a well-told profession are what make people stop. A few small changes go a long way."
-            primary={{ title: 'Polish my profile', icon: 'edit-3', onPress: () => navigation.navigate('Profile') }}
-            secondary={{ title: 'What works on Wovnn', icon: 'book-open', onPress: () => navigation.navigate('Guide', { topic: 'profile' }) }}
-          />
         ) : (
-          <View style={styles.grid}>
-            {likes.map((like) => (
-              <LikeCard
-                key={like.likerId}
-                like={like}
-                revealing={revealingId === like.likerId}
-                revealCost={revealCost}
-                onReveal={() => confirmReveal(like)}
-                onOpen={() => setDetail(like)}
-              />
-            ))}
+          <View style={[styles.pill, styles.pillPro]}>
+            <Feather name="award" size={13} color={colors.gold} />
+            <Text style={styles.pillText}>Pro · everyone revealed</Text>
           </View>
         )}
-      </ScrollView>
+      </View>
+
+      {/* Pro upsell (only when there are blurred likes) */}
+      {!isPro && blurredCount > 0 ? (
+        <Pressable
+          onPress={() => navigation.navigate('Paywall', { focus: 'pro' })}
+          style={({ pressed }) => [styles.upsell, pressed ? { opacity: 0.85 } : null]}
+          accessibilityRole="button"
+        >
+          <View style={styles.upsellIcon}>
+            <Feather name="star" size={16} color={colors.gold} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.upsellKicker}>WOVNN PRO</Text>
+            <Text style={styles.upsellTitle}>See everyone at once</Text>
+            <Text style={styles.upsellSub}>
+              Reveal all {blurredCount} {blurredCount === 1 ? 'like' : 'likes'} instantly — no credits.
+            </Text>
+          </View>
+          <Feather name="arrow-right" size={18} color={colors.gold} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  const empty = loading ? (
+    <View style={styles.center}>
+      <WovnnLoader message="Loading your likes" />
+    </View>
+  ) : error ? (
+    <EmptyState
+      compact
+      icon="wifi-off"
+      title="Couldn't load your likes"
+      body="Check your connection and try again."
+      primary={{ title: 'Try again', icon: 'refresh-cw', onPress: load }}
+    />
+  ) : (
+    <EmptyState
+      icon="heart"
+      title="Likes will gather here"
+      body="Clear photos and a well-told profession are what make people stop. A few small changes go a long way."
+      primary={{ title: 'Polish my profile', icon: 'edit-3', onPress: () => navigation.navigate('Profile') }}
+      secondary={{ title: 'What works on Wovnn', icon: 'book-open', onPress: () => navigation.navigate('Guide', { topic: 'profile' }) }}
+    />
+  );
+
+  return (
+    <DarkBackground>
+      <FlatList
+        data={likes}
+        keyExtractor={(item) => item.likerId}
+        numColumns={2}
+        renderItem={renderItem}
+        columnWrapperStyle={styles.columns}
+        contentContainerStyle={[styles.scroll, { paddingTop: topPad + spacing.md }]}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        initialNumToRender={6}
+        windowSize={7}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      />
 
       {/* A revealed like IS a full public profile — the modal only reads
           profile fields, so the cast is safe. */}
@@ -312,7 +327,14 @@ export function LikesScreen({ navigation }: Props) {
   );
 }
 
-function LikeCard({
+const SuperBadge = ({ styles, color }: { styles: ReturnType<typeof makeStyles>; color: string }) => (
+  <View style={styles.superBadge}>
+    <Feather name="star" size={10} color={color} />
+    <Text style={styles.superBadgeText}>SUPER LIKE</Text>
+  </View>
+);
+
+const LikeCard = memo(function LikeCard({
   like,
   revealing,
   revealCost,
@@ -322,48 +344,52 @@ function LikeCard({
   like: IncomingLike;
   revealing: boolean;
   revealCost: number;
-  onReveal: () => void;
-  onOpen: () => void;
+  onReveal: (like: IncomingLike) => void;
+  onOpen: (like: IncomingLike) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const theme = professionTheme(like.profession);
   const isSuper = Boolean(like.superLike);
 
   if (like.blurred) {
     return (
-      <Pressable style={[styles.card, isSuper && styles.cardSuper]} onPress={onReveal} disabled={revealing}>
-        <LinearGradient colors={theme.gradient} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
-        {/* Mystery silhouette */}
+      <Pressable
+        style={({ pressed }) => [styles.card, styles.cardLocked, isSuper && styles.cardSuper, pressed ? { opacity: 0.9 } : null]}
+        onPress={() => onReveal(like)}
+        disabled={revealing}
+        accessibilityRole="button"
+        accessibilityLabel={`Hidden like from ${articleFor(like.profession || '')} ${like.profession}. Reveal for ${revealCost} credits`}
+      >
+        {/* A soft wash of the profession colour + its glyph, frosted over. */}
+        <View style={[styles.mysteryOrb, { backgroundColor: theme.accent }]} />
         <View style={styles.mystery}>
           <Text style={styles.mysteryEmoji}>{theme.emoji}</Text>
         </View>
-        {/* Frosted lock overlay */}
-        <BlurView intensity={38} tint="dark" style={styles.lockOverlay}>
-          {revealing ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <>
-              <Text style={styles.lockIcon}>🔒</Text>
-              <Text style={styles.lockTeaser} numberOfLines={2}>
-                {like.teaser || `${articleFor(like.profession)} ${like.profession} liked you`}
-              </Text>
-              {like.crossProfession ? (
-                <View style={styles.crossTag}>
-                  <Text style={styles.crossTagText}>cross-profession</Text>
-                </View>
-              ) : null}
-              <View style={styles.revealBtn}>
-                <Text style={styles.revealBtnText}>Reveal · {revealCost} 🪙</Text>
-              </View>
-            </>
-          )}
-        </BlurView>
-        {isSuper ? (
-          <View style={styles.superRibbon}>
-            <Text style={styles.superRibbonText}>★ SUPER LIKE</Text>
+        <BlurView intensity={mode === 'dark' ? 50 : 60} tint={mode === 'dark' ? 'dark' : 'light'} style={styles.lockOverlay}>
+          <View style={styles.lockTop}>
+            <View style={styles.lockGlyph}>
+              <Feather name="lock" size={13} color={colors.textDim} />
+            </View>
           </View>
-        ) : null}
+          <View>
+            <Text style={styles.lockTeaser} numberOfLines={3}>
+              {like.teaser || `${articleFor(like.profession || '')} ${like.profession} liked you`}
+            </Text>
+            {like.crossProfession ? <Text style={styles.crossTag}>Another world</Text> : null}
+            <View style={styles.revealBtn}>
+              {revealing ? (
+                <ActivityIndicator size="small" color={colors.onInk} />
+              ) : (
+                <>
+                  <Feather name="eye" size={12} color={colors.onInk} />
+                  <Text style={styles.revealBtnText}>Reveal · {revealCost}</Text>
+                </>
+              )}
+            </View>
+          </View>
+        </BlurView>
+        {isSuper ? <SuperBadge styles={styles} color={colors.gold} /> : null}
       </Pressable>
     );
   }
@@ -372,175 +398,186 @@ function LikeCard({
   const photo = like.photos && like.photos.length > 0 ? like.photos[0] : null;
   return (
     <Pressable
-      onPress={onOpen}
+      onPress={() => onOpen(like)}
       style={({ pressed }) => [styles.card, isSuper && styles.cardSuper, pressed ? { opacity: 0.92 } : null]}
+      accessibilityRole="button"
+      accessibilityLabel={`${like.name}, ${like.profession}`}
     >
-      {/* Always paint a gradient base: a missing OR failed-to-load photo can
-          then never leave a blank card. The photo simply covers it when it loads. */}
+      {/* Always paint a base: a missing OR failed photo never leaves a blank card. */}
       <LinearGradient colors={theme.gradient} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
         <View style={styles.mystery}>
           <Text style={styles.avatarLetter}>{(like.name || '?').charAt(0).toUpperCase()}</Text>
         </View>
       </LinearGradient>
       {photo ? (
-        <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image
+          source={{ uri: photo }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={180}
+          recyclingKey={like.likerId}
+        />
       ) : null}
-      {isSuper ? (
-        <View style={styles.superRibbon}>
-          <Text style={styles.superRibbonText}>★ SUPER LIKE</Text>
-        </View>
-      ) : null}
-      <LinearGradient colors={['transparent', 'rgba(8,12,24,0.85)']} style={styles.captionFade}>
+      {isSuper ? <SuperBadge styles={styles} color={'#E8D3A2'} /> : null}
+      <LinearGradient colors={['transparent', 'rgba(13,10,16,0.82)']} style={styles.captionFade}>
         <Text style={styles.cardName} numberOfLines={1}>
           {like.name}
-          {like.age ? `, ${like.age}` : ''}
+          {like.age ? <Text style={styles.cardAge}>{`  ${like.age}`}</Text> : null}
         </Text>
-        <View style={styles.cardProfRow}>
-          <Text style={styles.cardProfEmoji}>{theme.emoji}</Text>
-          <Text style={styles.cardProf} numberOfLines={1}>
-            {like.profession}
-          </Text>
-        </View>
+        <Text style={styles.cardProf} numberOfLines={1}>
+          {theme.emoji}  {like.profession}
+        </Text>
       </LinearGradient>
     </Pressable>
   );
-}
+});
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
-    scroll: { padding: spacing.lg, paddingBottom: spacing.xxl },
+    scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, flexGrow: 1 },
+    columns: { gap: COLUMN_GAP, marginBottom: COLUMN_GAP },
     header: { marginBottom: spacing.lg },
-    kicker: {
-      ...typography.eyebrow,
-      color: c.primary,
-      marginBottom: 4
-    },
+    kicker: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.5, color: c.gold, marginBottom: 6 },
     title: {
       fontFamily: fonts.displayBold,
-      fontSize: 30,
-      lineHeight: 38,
-      fontWeight: '700',
+      fontSize: 33,
+      lineHeight: 40,
       color: c.text,
-      letterSpacing: -0.5,
+      letterSpacing: -0.6,
       marginBottom: spacing.sm
     },
-    creditChip: {
+    pill: {
       alignSelf: 'flex-start',
-      backgroundColor: c.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       borderWidth: 1,
       borderColor: c.border,
       borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 7
+      paddingHorizontal: 12,
+      minHeight: 32
     },
-    proChip: {
-      backgroundColor: 'rgba(251,191,36,0.15)',
-      borderColor: 'rgba(251,191,36,0.5)'
-    },
-    creditChipText: { fontWeight: '800', color: c.text, fontSize: 13 },
-    // Gold banner keeps its own on-gradient palette (dark-amber text, gold glow).
+    pillPro: { borderColor: c.champagneLine },
+    pillText: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: c.textDim },
     upsell: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: spacing.sm,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
       borderRadius: 20,
       padding: spacing.md,
-      marginBottom: spacing.lg,
-      shadowColor: '#F59E0B',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.3,
-      shadowRadius: 14,
-      elevation: 5
+      marginBottom: spacing.lg
     },
-    upsellTitle: { color: '#3A2A00', fontWeight: '900', fontSize: 16 },
-    upsellSub: { color: '#5C4500', fontWeight: '600', fontSize: 13, marginTop: 2 },
-    upsellArrow: { color: '#3A2A00', fontSize: 24, fontWeight: '900', marginLeft: spacing.sm },
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      rowGap: COLUMN_GAP
+    upsellIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      alignItems: 'center',
+      justifyContent: 'center'
     },
+    upsellKicker: { fontFamily: fonts.sansBold, fontSize: 10, letterSpacing: 1.4, color: c.gold },
+    upsellTitle: { fontFamily: fonts.display, fontSize: 17, color: c.text, marginTop: 2 },
+    upsellSub: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18, color: c.textMuted, marginTop: 2 },
     card: {
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       borderRadius: 22,
       overflow: 'hidden',
       backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
       shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.25,
-      shadowRadius: 12,
-      elevation: 4
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.06,
+      shadowRadius: 18,
+      elevation: 2
     },
-    cardSuper: { borderWidth: 2, borderColor: c.gold },
-    // Ribbon sits ON the photo/gradient card — keep the bright gold + dark text
-    // pairing byte-identical in both modes ('#FBBF24' = dark palette's gold).
-    superRibbon: {
+    cardLocked: { backgroundColor: c.card },
+    cardSuper: { borderColor: mode === 'dark' ? 'rgba(217,184,120,0.55)' : 'rgba(138,100,36,0.5)' },
+    superBadge: {
       position: 'absolute',
       top: 10,
       left: 10,
-      backgroundColor: '#FBBF24',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: 'rgba(13,10,16,0.55)',
+      borderWidth: 1,
+      borderColor: 'rgba(217,184,120,0.5)',
       borderRadius: 999,
       paddingHorizontal: 8,
       paddingVertical: 3,
       zIndex: 5
     },
-    superRibbonText: { color: '#1A1206', fontWeight: '900', fontSize: 10, letterSpacing: 0.5 },
+    superBadgeText: { fontFamily: fonts.sansBold, fontSize: 9, letterSpacing: 1.1, color: '#E8D3A2' },
+    mysteryOrb: {
+      position: 'absolute',
+      width: CARD_WIDTH * 1.1,
+      height: CARD_WIDTH * 1.1,
+      borderRadius: CARD_WIDTH,
+      top: CARD_HEIGHT * 0.12,
+      left: -CARD_WIDTH * 0.05,
+      opacity: mode === 'dark' ? 0.45 : 0.3
+    },
     mystery: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    mysteryEmoji: { fontSize: 64, opacity: 0.5 },
-    avatarLetter: { fontSize: 56, fontWeight: '900', color: 'rgba(255,255,255,0.85)' },
+    mysteryEmoji: { fontSize: 72, opacity: 0.85 },
+    avatarLetter: { fontFamily: fonts.display, fontSize: 56, color: 'rgba(255,255,255,0.85)' },
     lockOverlay: {
       ...StyleSheet.absoluteFill,
+      justifyContent: 'space-between',
+      padding: 14,
+      backgroundColor: mode === 'dark' ? 'rgba(13,10,16,0.25)' : 'rgba(255,253,249,0.25)'
+    },
+    lockTop: { flexDirection: 'row', justifyContent: 'flex-end' },
+    lockGlyph: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
       alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.sm
+      justifyContent: 'center'
     },
-    lockIcon: { fontSize: 26, marginBottom: 6 },
-    // Sits inside the dark-tinted BlurView over the gradient card — stays white
-    // in both modes (dark palette's text === white).
-    lockTeaser: {
-      color: c.white,
-      fontWeight: '800',
-      fontSize: 13,
-      textAlign: 'center',
-      marginBottom: spacing.sm
-    },
+    lockTeaser: { fontFamily: fonts.displayItalic, fontSize: 15.5, lineHeight: 21, color: c.text },
     crossTag: {
-      backgroundColor: 'rgba(129,140,248,0.28)',
-      borderRadius: 999,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      marginBottom: spacing.sm
+      fontFamily: fonts.sansSemiBold,
+      fontSize: 10,
+      letterSpacing: 1.1,
+      textTransform: 'uppercase',
+      color: c.textMuted,
+      marginTop: 6
     },
-    crossTagText: { color: '#C7D2FE', fontWeight: '800', fontSize: 10, letterSpacing: 0.3 },
     revealBtn: {
-      backgroundColor: c.primary,
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: c.ink,
       borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 8
+      paddingHorizontal: 12,
+      height: 32,
+      minWidth: 96,
+      justifyContent: 'center',
+      marginTop: spacing.sm
     },
-    revealBtnText: { color: c.white, fontWeight: '800', fontSize: 12 },
+    revealBtnText: { fontFamily: fonts.sansBold, fontSize: 12, color: c.onInk },
     captionFade: {
       position: 'absolute',
       left: 0,
       right: 0,
       bottom: 0,
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: 14,
       paddingTop: spacing.xl,
-      paddingBottom: spacing.sm
+      paddingBottom: 14
     },
-    // On the photo's dark fade — white in both modes.
-    cardName: { color: c.white, fontWeight: '900', fontSize: 16 },
-    cardProfRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-    cardProfEmoji: { fontSize: 12, marginRight: 4 },
-    cardProf: { color: 'rgba(255,255,255,0.9)', fontWeight: '700', fontSize: 12, flex: 1 },
-    center: { paddingVertical: spacing.xxl, alignItems: 'center' },
-    empty: {
-      alignItems: 'center',
-      paddingVertical: spacing.xxl,
-      paddingHorizontal: spacing.lg
-    },
-    emptyEmoji: { fontSize: 56, marginBottom: spacing.md },
-    emptyTitle: { ...typography.subtitle, fontWeight: '900', color: c.text, marginBottom: spacing.xs },
-    emptyText: { ...typography.caption, color: c.textMuted, textAlign: 'center', lineHeight: 20 }
+    // On the photo's dark fade — ivory in both modes.
+    cardName: { fontFamily: fonts.display, fontSize: 19, color: '#F6F1EA' },
+    cardAge: { fontFamily: fonts.sans, fontSize: 15, color: 'rgba(246,241,234,0.85)' },
+    cardProf: { fontFamily: fonts.sansMedium, fontSize: 12, color: 'rgba(246,241,234,0.85)', marginTop: 2 },
+    center: { paddingVertical: spacing.xxl, alignItems: 'center' }
   });

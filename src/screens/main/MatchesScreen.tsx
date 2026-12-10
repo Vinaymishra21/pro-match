@@ -1,29 +1,124 @@
-import { useCallback, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useRef, useState } from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import { Feather } from '@expo/vector-icons';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
 import { ReportSheet } from '../../components/ReportSheet';
 import { EmptyState } from '../../components/EmptyState';
+import { WovnnLoader } from '../../components/WovnnLoader';
 import { useBoost } from '../../hooks/useBoost';
 import { isProUser } from '../../utils/entitlements';
 import { useAuth } from '../../hooks/useAuth';
 import { blockUser, getMatches, unmatch } from '../../services/apiService';
 import { professionTheme } from '../../theme/professionTheme';
-import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
-import { fonts, typography } from '../../theme/typography';
+import { fonts } from '../../theme/typography';
 import type { MainTabParamList, MatchRecord, RootStackParamList } from '../../types';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Matches'>,
   NativeStackScreenProps<RootStackParamList>
 >;
+
+// Tab focus refetches are skipped if the last good load is this fresh.
+const FOCUS_STALE_MS = 30_000;
+
+// "now" / "14m" / "3h" / "Mon" / "Dec 3" — compact last-activity stamp.
+function shortTime(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const ms = Date.now() - d.getTime();
+  if (Number.isNaN(ms)) return '';
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return 'now';
+  if (min < 60) return `${min}m`;
+  if (min < 60 * 24) return `${Math.floor(min / 60)}h`;
+  if (min < 60 * 24 * 6) return d.toLocaleDateString([], { weekday: 'short' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function Avatar({ item, size }: { item: MatchRecord; size: number }) {
+  const styles = useThemedStyles(makeStyles);
+  const photo = item.user.photos?.[0];
+  const theme = professionTheme(item.user.profession);
+  const dims = { width: size, height: size, borderRadius: size / 2 };
+  if (photo) {
+    return (
+      <Image
+        source={{ uri: photo }}
+        style={[styles.avatarBase, dims]}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        transition={180}
+        recyclingKey={item.id}
+      />
+    );
+  }
+  return (
+    <View style={[styles.avatarBase, dims, { backgroundColor: theme.soft }]}>
+      <Text style={[styles.avatarLetter, { color: theme.accent, fontSize: size * 0.4 }]}>
+        {(item.user.name || '?').charAt(0).toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+const MatchRow = memo(function MatchRow({
+  item,
+  onOpen,
+  onActions
+}: {
+  item: MatchRecord;
+  onOpen: (item: MatchRecord) => void;
+  onActions: (item: MatchRecord) => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const theme = professionTheme(item.user.profession);
+  const locked = Boolean(item.chatLocked);
+  const unread = item.unreadCount || 0;
+  const when = shortTime(item.lastMessageAt || item.createdAt);
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
+      onPress={() => onOpen(item)}
+      onLongPress={() => onActions(item)}
+      delayLongPress={300}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.user.name}${unread ? `, ${unread} unread` : ''}${locked ? ', Pro needed to chat' : ''}`}
+    >
+      <Avatar item={item} size={56} />
+      <View style={styles.rowText}>
+        <View style={styles.nameLine}>
+          <Text style={[styles.name, unread > 0 && styles.nameUnread]} numberOfLines={1}>
+            {item.user.name}
+          </Text>
+          {when ? <Text style={[styles.when, unread > 0 && styles.whenUnread]}>{when}</Text> : null}
+        </View>
+        <View style={styles.metaLine}>
+          <Text style={styles.meta} numberOfLines={1}>
+            {theme.emoji}  {locked ? 'Pro unlocks chat across worlds' : item.user.profession}
+          </Text>
+          {locked ? (
+            <Feather name="lock" size={14} color={colors.gold} />
+          ) : unread > 0 ? (
+            <View style={styles.unreadBadge}>
+              <Text style={styles.unreadBadgeText}>{unread > 99 ? '99+' : unread}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+});
 
 export function MatchesScreen({ navigation }: Props) {
   const { token, user } = useAuth();
@@ -32,44 +127,76 @@ export function MatchesScreen({ navigation }: Props) {
   const styles = useThemedStyles(makeStyles);
   const topPad = useTopInset();
   const [matches, setMatches] = useState<MatchRecord[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [reportTarget, setReportTarget] = useState<MatchRecord | null>(null);
+  const lastLoadRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
-      setRefreshing(true);
-      setError('');
       const res = await getMatches(token);
       setMatches(res.matches || []);
+      setError('');
+      lastLoadRef.current = Date.now();
     } catch (loadError) {
       setError((loadError as Error).message);
     } finally {
+      setLoaded(true);
       setRefreshing(false);
     }
   }, [token]);
 
   useFocusEffect(
     useCallback(() => {
+      if (Date.now() - lastLoadRef.current < FOCUS_STALE_MS) return;
       load();
     }, [load])
   );
 
-  function openMatch(item: MatchRecord) {
-    const locked = Boolean(item.chatLocked);
-    if (locked) {
-      navigation.navigate('Paywall', { focus: 'pro' });
-      return;
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    load();
+  }, [load]);
+
+  const openMatch = useCallback(
+    (item: MatchRecord) => {
+      if (item.chatLocked) {
+        navigation.navigate('Paywall', { focus: 'pro' });
+        return;
+      }
+      navigation.navigate('Chat', {
+        matchId: item.id,
+        matchName: item.user.name || 'Chat',
+        matchUserId: item.user.id
+      });
+    },
+    [navigation]
+  );
+
+  async function doUnmatch(item: MatchRecord) {
+    setMatches((prev) => prev.filter((m) => m.id !== item.id)); // optimistic
+    try {
+      await unmatch(item.id, token);
+    } catch (err) {
+      Alert.alert('Could not unmatch', (err as Error).message);
+      load();
     }
-    navigation.navigate('Chat', {
-      matchId: item.id,
-      matchName: item.user.name || 'Chat',
-      matchUserId: item.user.id
-    });
   }
 
-  // Long-press a match → safety actions.
-  function openMatchActions(item: MatchRecord) {
+  async function doBlock(item: MatchRecord) {
+    setMatches((prev) => prev.filter((m) => m.id !== item.id)); // optimistic
+    try {
+      await blockUser(item.user.id, token);
+    } catch (err) {
+      Alert.alert('Could not block', (err as Error).message);
+      load();
+    }
+  }
+
+  // Long-press a match → safety actions. Ref keeps the row callback stable.
+  const actionsRef = useRef<(item: MatchRecord) => void>(() => {});
+  actionsRef.current = (item: MatchRecord) => {
     const name = item.user.name || 'this person';
     Alert.alert(name, 'Manage this match', [
       { text: 'Report', onPress: () => setReportTarget(item) },
@@ -93,54 +220,87 @@ export function MatchesScreen({ navigation }: Props) {
       },
       { text: 'Cancel', style: 'cancel' }
     ]);
-  }
+  };
+  const openMatchActions = useCallback((item: MatchRecord) => actionsRef.current(item), []);
 
-  async function doUnmatch(item: MatchRecord) {
-    setMatches((prev) => prev.filter((m) => m.id !== item.id)); // optimistic
-    try {
-      await unmatch(item.id, token);
-    } catch (err) {
-      Alert.alert('Could not unmatch', (err as Error).message);
-      load();
-    }
-  }
+  const renderItem = useCallback(
+    ({ item }: { item: MatchRecord }) => <MatchRow item={item} onOpen={openMatch} onActions={openMatchActions} />,
+    [openMatch, openMatchActions]
+  );
 
-  async function doBlock(item: MatchRecord) {
-    setMatches((prev) => prev.filter((m) => m.id !== item.id)); // optimistic
-    try {
-      await blockUser(item.user.id, token);
-    } catch (err) {
-      Alert.alert('Could not block', (err as Error).message);
-      load();
-    }
-  }
+  // New = no message yet. They get the avatar rail; the rest are conversations.
+  const fresh = matches.filter((m) => !m.lastMessageAt);
+  const conversations = matches.filter((m) => m.lastMessageAt);
+
+  const header = (
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.kicker}>CONNECTIONS</Text>
+        <Text style={styles.title}>Matches</Text>
+        <Text style={styles.subtitle}>
+          {matches.length
+            ? `${matches.length} connection${matches.length > 1 ? 's' : ''} · hold to manage`
+            : 'Your connections live here'}
+        </Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </View>
+
+      {fresh.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>NEW MATCHES</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+            {fresh.map((m) => (
+              <Pressable
+                key={m.id}
+                style={({ pressed }) => [styles.railItem, pressed ? { opacity: 0.7 } : null]}
+                onPress={() => openMatch(m)}
+                onLongPress={() => openMatchActions(m)}
+                delayLongPress={300}
+                accessibilityRole="button"
+                accessibilityLabel={`New match ${m.user.name}${m.chatLocked ? ', Pro needed to chat' : ''}`}
+              >
+                <View style={[styles.railRing, m.chatLocked ? styles.railRingLocked : null]}>
+                  <Avatar item={m} size={64} />
+                  {m.chatLocked ? (
+                    <View style={styles.railLock}>
+                      <Feather name="lock" size={10} color={colors.gold} />
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.railName} numberOfLines={1}>
+                  {(m.user.name || '').split(' ')[0]}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {matches.length > 0 ? (
+        <Text style={styles.sectionLabel}>CONVERSATIONS</Text>
+      ) : null}
+      {matches.length > 0 && conversations.length === 0 ? (
+        <Text style={styles.quietNote}>No conversations yet — tap a new match to say hello.</Text>
+      ) : null}
+    </View>
+  );
 
   return (
-    <DarkBackground orbColor="rgba(232,65,90,0.22)">
+    <DarkBackground>
       <FlatList
-        data={matches}
+        data={conversations}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[
-          styles.list,
-          { paddingTop: topPad + spacing.md }
-        ]}
+        renderItem={renderItem}
+        contentContainerStyle={[styles.list, { paddingTop: topPad + spacing.md }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={load} tintColor={colors.primary} />
-        }
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={styles.title}>Matches 💞</Text>
-            <Text style={styles.subtitle}>
-              {matches.length
-                ? `${matches.length} connection${matches.length > 1 ? 's' : ''} · long-press to block or unmatch`
-                : 'Your connections live here'}
-            </Text>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-          </View>
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        ListHeaderComponent={header}
         ListEmptyComponent={
-          error ? null : (
+          !loaded ? (
+            <View style={styles.center}>
+              <WovnnLoader message="Gathering your matches" />
+            </View>
+          ) : error || matches.length > 0 ? null : (
             <EmptyState
               icon="message-circle"
               title="Your first match is close"
@@ -154,51 +314,6 @@ export function MatchesScreen({ navigation }: Props) {
             />
           )
         }
-        renderItem={({ item }) => {
-          const theme = professionTheme(item.user.profession);
-          const locked = Boolean(item.chatLocked);
-          const photo = item.user.photos && item.user.photos.length > 0 ? item.user.photos[0] : null;
-          const unread = item.unreadCount || 0;
-
-          return (
-            <Pressable
-              style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
-              onPress={() => openMatch(item)}
-              onLongPress={() => openMatchActions(item)}
-              delayLongPress={300}
-            >
-              {photo ? (
-                <Image source={{ uri: photo }} style={styles.avatar} />
-              ) : (
-                <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
-                  <Text style={styles.avatarLetter}>{(item.user.name || '?').charAt(0).toUpperCase()}</Text>
-                </LinearGradient>
-              )}
-
-              <View style={styles.rowText}>
-                <Text style={[styles.name, unread > 0 && styles.nameUnread]}>{item.user.name}</Text>
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaEmoji}>{theme.emoji}</Text>
-                  <Text style={styles.meta} numberOfLines={1}>
-                    {item.user.profession}
-                  </Text>
-                </View>
-              </View>
-
-              {locked ? (
-                <View style={styles.lockTag}>
-                  <Text style={styles.lockTagText}>⭐ Pro to chat</Text>
-                </View>
-              ) : unread > 0 ? (
-                <LinearGradient colors={colors.brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.unreadBadge}>
-                  <Text style={styles.unreadBadgeText}>{unread > 99 ? '99+' : unread}</Text>
-                </LinearGradient>
-              ) : (
-                <Text style={styles.chevron}>{'›'}</Text>
-              )}
-            </Pressable>
-          );
-        }}
       />
 
       <ReportSheet
@@ -216,70 +331,73 @@ export function MatchesScreen({ navigation }: Props) {
   );
 }
 
-const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
+const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    list: { padding: spacing.lg },
-    header: { marginBottom: spacing.md },
-    title: { fontFamily: fonts.displayBold, fontSize: 30, lineHeight: 38, fontWeight: '700', color: c.text, letterSpacing: -0.5 },
-    subtitle: { ...typography.caption, color: c.textMuted, fontWeight: '600', marginTop: 2 },
-    // '#DC2626' predates the theme system; keep it byte-identical in dark,
-    // use the palette's AA-checked danger tone in light.
-    error: { color: mode === 'dark' ? '#DC2626' : c.danger, marginTop: spacing.sm },
+    list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, flexGrow: 1 },
+    header: { marginBottom: spacing.lg },
+    kicker: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.5, color: c.gold, marginBottom: 6 },
+    title: { fontFamily: fonts.displayBold, fontSize: 33, lineHeight: 40, color: c.text, letterSpacing: -0.6 },
+    subtitle: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 20, color: c.textMuted, marginTop: 4 },
+    error: { fontFamily: fonts.sansMedium, fontSize: 13, color: c.danger, marginTop: spacing.sm },
+    section: { marginBottom: spacing.lg },
+    sectionLabel: {
+      fontFamily: fonts.sansBold,
+      fontSize: 10.5,
+      letterSpacing: 1.5,
+      color: c.textMuted,
+      marginBottom: spacing.sm
+    },
+    rail: { gap: spacing.md, paddingRight: spacing.lg },
+    railItem: { width: 72, alignItems: 'center' },
+    railRing: {
+      padding: 3,
+      borderRadius: 40,
+      borderWidth: 1.5,
+      borderColor: c.brandBorder
+    },
+    railRingLocked: { borderColor: c.champagneLine },
+    railLock: {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    railName: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: c.text, marginTop: 6 },
+    quietNote: { fontFamily: fonts.displayItalic, fontSize: 15, lineHeight: 22, color: c.textMuted, marginTop: 2 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 18,
-      padding: spacing.sm,
-      marginBottom: spacing.sm,
-      shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.25,
-      shadowRadius: 10,
-      elevation: 2
+      paddingVertical: 14,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.border
     },
-    rowPressed: { backgroundColor: c.surfaceStrong },
-    avatar: {
-      width: 54,
-      height: 54,
-      borderRadius: 27,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: spacing.sm,
-      overflow: 'hidden'
-    },
-    // White letter sits on the profession gradient avatar — correct in both modes.
-    avatarLetter: { fontSize: 22, fontWeight: '900', color: c.white },
-    rowText: { flex: 1 },
-    name: { ...typography.body, color: c.text, fontWeight: '800' },
-    nameUnread: { fontWeight: '900' },
+    rowPressed: { opacity: 0.6 },
+    avatarBase: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: c.surface },
+    avatarLetter: { fontFamily: fonts.display },
+    rowText: { flex: 1, marginLeft: 14 },
+    nameLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.xs },
+    name: { flexShrink: 1, fontFamily: fonts.display, fontSize: 18, color: c.text },
+    nameUnread: { fontFamily: fonts.displayBold },
+    when: { fontFamily: fonts.sans, fontSize: 12, color: c.textMuted },
+    whenUnread: { color: c.brandText, fontFamily: fonts.sansSemiBold },
+    metaLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, marginTop: 3 },
+    meta: { flex: 1, fontFamily: fonts.sans, fontSize: 13.5, color: c.textMuted },
     unreadBadge: {
-      minWidth: 24,
-      height: 24,
-      borderRadius: 12,
-      paddingHorizontal: 7,
+      minWidth: 20,
+      height: 20,
+      borderRadius: 10,
+      paddingHorizontal: 6,
       alignItems: 'center',
       justifyContent: 'center',
-      marginLeft: spacing.xs
+      backgroundColor: c.primary
     },
-    unreadBadgeText: { color: c.white, fontSize: 12, fontWeight: '900' },
-    metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-    metaEmoji: { fontSize: 12, marginRight: 4 },
-    meta: { ...typography.caption, color: c.textMuted, flex: 1 },
-    lockTag: {
-      backgroundColor: 'rgba(251,191,36,0.15)',
-      borderWidth: 1,
-      borderColor: 'rgba(251,191,36,0.5)',
-      borderRadius: 999,
-      paddingHorizontal: 10,
-      paddingVertical: 5
-    },
-    lockTagText: { color: c.gold, fontWeight: '800', fontSize: 11 },
-    chevron: { fontSize: 24, color: c.textMuted, marginLeft: spacing.xs },
-    empty: { alignItems: 'center', paddingVertical: spacing.xxl },
-    emptyEmoji: { fontSize: 56, marginBottom: spacing.md },
-    emptyTitle: { ...typography.subtitle, fontWeight: '900', color: c.text, marginBottom: spacing.xs },
-    emptyText: { ...typography.caption, color: c.textMuted, textAlign: 'center', paddingHorizontal: spacing.lg }
+    unreadBadgeText: { fontFamily: fonts.sansBold, color: '#FFFFFF', fontSize: 11 },
+    center: { paddingVertical: spacing.xxl, alignItems: 'center' }
   });

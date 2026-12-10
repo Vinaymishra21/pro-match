@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -17,7 +16,9 @@ import { getReportReasons, reportUser } from '../services/apiService';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 import type { ThemeColors } from '../theme/themes';
 import { spacing } from '../theme/spacing';
-import { typography } from '../theme/typography';
+import { fonts } from '../theme/typography';
+import { Feather } from '@expo/vector-icons';
+import { GradientButton } from './GradientButton';
 
 const FALLBACK_REASONS = [
   'Harassment or bullying',
@@ -98,24 +99,36 @@ export function ReportSheet({ visible, userId, name, onClose, onReported }: Prop
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <View style={styles.handle} />
-            <Text style={styles.title}>Report {name}</Text>
-            <Text style={styles.sub}>This is anonymous. They won’t know you reported them.</Text>
+            <View style={styles.headRow}>
+              <View style={styles.shield}>
+                <Feather name="shield" size={18} color={colors.text} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>Report {name}</Text>
+                <Text style={styles.sub}>Anonymous — they won’t know it was you.</Text>
+              </View>
+            </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
+            <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll} keyboardShouldPersistTaps="handled">
+              <Text style={styles.label}>WHAT HAPPENED?</Text>
               {reasons.map((r) => {
                 const active = r === reason;
                 return (
                   <Pressable
                     key={r}
-                    style={[styles.reason, active ? styles.reasonActive : null]}
+                    style={({ pressed }) => [styles.reason, active ? styles.reasonActive : null, pressed ? { opacity: 0.7 } : null]}
                     onPress={() => setReason(r)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.reasonText, active ? styles.reasonTextActive : null]}>{r}</Text>
-                    {active ? <Text style={styles.reasonCheck}>✓</Text> : null}
+                    <View style={[styles.radio, active ? styles.radioOn : null]}>
+                      {active ? <Feather name="check" size={12} color={colors.onInk} /> : null}
+                    </View>
                   </Pressable>
                 );
               })}
@@ -130,26 +143,31 @@ export function ReportSheet({ visible, userId, name, onClose, onReported }: Prop
                 maxLength={1000}
               />
 
-              <Pressable style={styles.blockRow} onPress={() => setAlsoBlock((v) => !v)}>
+              <Pressable
+                style={styles.blockRow}
+                onPress={() => setAlsoBlock((v) => !v)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: alsoBlock }}
+              >
                 <View style={[styles.checkbox, alsoBlock ? styles.checkboxOn : null]}>
-                  {alsoBlock ? <Text style={styles.checkboxTick}>✓</Text> : null}
+                  {alsoBlock ? <Feather name="check" size={14} color={colors.onInk} /> : null}
                 </View>
-                <Text style={styles.blockLabel}>Also block {name}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.blockLabel}>Also block {name}</Text>
+                  <Text style={styles.blockHint}>You won’t see each other again.</Text>
+                </View>
               </Pressable>
             </ScrollView>
 
-            <Pressable
-              style={[styles.submit, !reason ? styles.submitDisabled : null]}
+            <GradientButton
+              title="Submit report"
+              icon="flag"
               onPress={submit}
-              disabled={submitting || !reason}
-            >
-              {submitting ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <Text style={styles.submitText}>Submit report</Text>
-              )}
-            </Pressable>
-            <Pressable onPress={onClose} style={styles.cancel}>
+              disabled={!reason}
+              loading={submitting}
+              style={styles.submit}
+            />
+            <Pressable onPress={onClose} style={styles.cancel} accessibilityRole="button">
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
           </KeyboardAvoidingView>
@@ -160,80 +178,93 @@ export function ReportSheet({ visible, userId, name, onClose, onReported }: Prop
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(13,10,16,0.5)', justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: c.card,
     borderTopWidth: 1,
     borderColor: c.border,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
-    maxHeight: '85%'
+    maxHeight: '88%'
   },
   handle: {
     alignSelf: 'center',
-    width: 40,
+    width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: c.border,
-    marginBottom: spacing.md
+    backgroundColor: c.borderStrong,
+    marginBottom: spacing.lg
   },
-  title: { ...typography.subtitle, color: c.text, fontWeight: '900' },
-  sub: { ...typography.caption, color: c.textMuted, marginTop: 2, marginBottom: spacing.md },
-  scroll: { maxHeight: 380 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
+  shield: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: c.border,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 28, color: c.text },
+  sub: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, color: c.textMuted, marginTop: 1 },
+  scroll: { maxHeight: 400 },
+  label: { fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 1.4, color: c.textMuted, marginBottom: spacing.xs },
   reason: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: c.border,
-    borderRadius: 12,
+    borderRadius: 16,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    marginBottom: spacing.sm
+    minHeight: 48,
+    marginBottom: spacing.xs
   },
-  reasonActive: { borderColor: c.primary, backgroundColor: c.brandSoft },
-  reasonText: { ...typography.body, color: c.text, fontWeight: '600' },
-  reasonTextActive: { color: c.primary, fontWeight: '800' },
-  reasonCheck: { color: c.primary, fontWeight: '900', fontSize: 16 },
+  reasonActive: { borderColor: c.ink, backgroundColor: c.surface },
+  reasonText: { fontFamily: fonts.sansMedium, fontSize: 14.5, color: c.text, flex: 1 },
+  reasonTextActive: { fontFamily: fonts.sansSemiBold },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: c.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  radioOn: { backgroundColor: c.ink, borderColor: c.ink },
   note: {
     borderWidth: 1,
     borderColor: c.border,
     backgroundColor: c.inputBg,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: spacing.md,
-    minHeight: 70,
+    minHeight: 80,
     textAlignVertical: 'top',
     color: c.text,
+    fontFamily: fonts.sans,
     fontSize: 14,
     marginTop: spacing.xs,
     marginBottom: spacing.md
   },
-  blockRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  blockRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: spacing.sm },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: c.border,
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: c.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.sm
   },
-  checkboxOn: { backgroundColor: c.primary, borderColor: c.primary },
-  checkboxTick: { color: c.white, fontWeight: '900', fontSize: 14 },
-  blockLabel: { ...typography.body, color: c.text, fontWeight: '600' },
-  submit: {
-    backgroundColor: c.primary,
-    borderRadius: 14,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    marginTop: spacing.sm
-  },
-  submitDisabled: { opacity: 0.5 },
-  submitText: { color: c.white, fontWeight: '800', fontSize: 15 },
-  cancel: { alignItems: 'center', paddingVertical: spacing.md },
-  cancelText: { ...typography.body, color: c.textMuted, fontWeight: '700' }
+  checkboxOn: { backgroundColor: c.ink, borderColor: c.ink },
+  blockLabel: { fontFamily: fonts.sansSemiBold, fontSize: 14.5, color: c.text },
+  blockHint: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, marginTop: 1 },
+  submit: { marginTop: spacing.sm },
+  cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 44, marginTop: spacing.xs },
+  cancelText: { fontFamily: fonts.sansSemiBold, fontSize: 14, color: c.textMuted }
 });
