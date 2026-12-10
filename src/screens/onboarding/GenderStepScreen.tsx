@@ -7,11 +7,17 @@ import { genderOptions } from '../../features/profile/constants/profileOptions';
 import { useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
+import { fonts } from '../../theme/typography';
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable onPress={onPress} style={[styles.chip, on ? styles.chipOn : null]}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && !on && styles.chipPressed]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+    >
       <Text style={[styles.chipText, on ? styles.chipTextOn : null]}>{label}</Text>
     </Pressable>
   );
@@ -61,7 +67,7 @@ export function GenderStepScreen({ navigation }: any) {
         ))}
       </View>
 
-      <View style={{ height: spacing.lg }} />
+      <View style={{ height: spacing.xl }} />
 
       <FieldLabel>Interested in</FieldLabel>
       <View style={styles.wrap}>
@@ -76,18 +82,18 @@ export function GenderStepScreen({ navigation }: any) {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
     chip: {
-      borderWidth: 1.5,
-      borderColor: c.border,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
       borderRadius: 999,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      backgroundColor: c.surface
+      paddingHorizontal: 18,
+      minHeight: 44,
+      justifyContent: 'center',
+      backgroundColor: 'transparent'
     },
-    // 'rgba(232,65,90,0.15)' was exactly darkColors.brandSoft, so c.brandSoft
-    // keeps dark byte-identical.
-    chipOn: { borderColor: c.primary, backgroundColor: c.brandSoft },
-    chipText: { color: c.textMuted, fontWeight: '700', fontSize: 14 },
-    chipTextOn: { color: c.primary }
+    chipPressed: { backgroundColor: c.surface },
+    chipOn: { borderColor: c.ink, backgroundColor: c.ink },
+    chipText: { fontFamily: fonts.sansSemiBold, color: c.textDim, fontSize: 14.5 },
+    chipTextOn: { color: c.onInk }
   });

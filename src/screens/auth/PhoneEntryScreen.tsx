@@ -11,13 +11,16 @@ import {
   TextInput,
   View
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { AuthShell, BackButton, Eyebrow, FieldLabel, NextFab, useAuthText } from '../../components/auth/AuthKit';
+import { AuthField, AuthShell, BackButton, Eyebrow, FieldLabel, noWebOutline, useAuthText } from '../../components/auth/AuthKit';
+import { GradientButton } from '../../components/GradientButton';
 import { COUNTRY_CODES, type CountryCodeOption } from '../../constants/countryCodes';
 import { useAuth } from '../../hooks/useAuth';
 import { ThemedStatusBar, useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
+import { fonts } from '../../theme/typography';
 import type { AuthStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneEntry'>;
@@ -29,6 +32,7 @@ export function PhoneEntryScreen({ navigation }: Props) {
   const authText = useAuthText();
   const [countryCode, setCountryCode] = useState<CountryCodeOption>({ code: '+91', country: 'India' });
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [focused, setFocused] = useState(false);
   const [query, setQuery] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -76,38 +80,48 @@ export function PhoneEntryScreen({ navigation }: Props) {
             <View style={styles.head}>
               <Eyebrow>Verify it’s you</Eyebrow>
               <Text style={authText.title}>What’s your number?</Text>
-              <Text style={authText.desc}>We use your number to keep Wovnn real — it stays private and never appears on your profile.</Text>
+              <Text style={authText.desc}>We use your number to keep Wovnn real. It stays private and never appears on your profile.</Text>
             </View>
 
             <FieldLabel>Mobile number</FieldLabel>
-            <View style={styles.inputRow}>
-              <Pressable style={styles.countryBtn} onPress={() => setIsPickerOpen(true)}>
+            {/* One hairline field: country code on the left, number on the right. */}
+            <View style={[styles.field, focused && styles.fieldFocused]}>
+              <Pressable
+                style={styles.countryBtn}
+                onPress={() => setIsPickerOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Country code ${countryCode.code}, ${countryCode.country}. Change`}
+              >
                 <Text style={styles.countryCode}>{countryCode.code}</Text>
-                <Text style={styles.countryName} numberOfLines={1}>{countryCode.country}</Text>
-                <Text style={styles.countryChevron}>▾</Text>
+                <Feather name="chevron-down" size={16} color={colors.textMuted} />
               </Pressable>
-              <View style={styles.phoneWrap}>
-                <TextInput
-                  value={phoneNumber}
-                  onChangeText={(next) => setPhoneNumber(next.replace(/\D/g, ''))}
-                  keyboardType="phone-pad"
-                  placeholder="00000 00000"
-                  placeholderTextColor={colors.textFaint}
-                  style={styles.phoneInput}
-                  returnKeyType="done"
-                />
-              </View>
+              <View style={styles.fieldDivider} />
+              <TextInput
+                value={phoneNumber}
+                onChangeText={(next) => setPhoneNumber(next.replace(/\D/g, ''))}
+                keyboardType="phone-pad"
+                placeholder="00000 00000"
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.primary}
+                style={styles.phoneInput}
+                returnKeyType="done"
+                onSubmitEditing={handleContinue}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                accessibilityLabel="Mobile number"
+              />
             </View>
+            <Text style={styles.countryName}>{countryCode.country}</Text>
 
             {error ? <Text style={authText.error}>{error}</Text> : null}
           </View>
 
           <View style={styles.footer}>
             <View style={styles.noteRow}>
-              <Text style={styles.lock}>🔒</Text>
+              <Feather name="lock" size={14} color={colors.textMuted} style={styles.noteIcon} />
               <Text style={styles.noteText}>We never share this with anyone, and it won’t be on your profile.</Text>
             </View>
-            <NextFab onPress={handleContinue} disabled={!canContinue} loading={isSending} />
+            <GradientButton title="Send code" onPress={handleContinue} disabled={!canContinue} loading={isSending} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -119,19 +133,27 @@ export function PhoneEntryScreen({ navigation }: Props) {
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select country</Text>
-              <Pressable onPress={() => setIsPickerOpen(false)} hitSlop={12}>
-                <Text style={styles.modalClose}>Close</Text>
+              <Pressable
+                onPress={() => setIsPickerOpen(false)}
+                hitSlop={12}
+                style={styles.modalClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Feather name="x" size={18} color={colors.text} />
               </Pressable>
             </View>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search country or code"
-              placeholderTextColor={colors.textFaint}
-              style={styles.searchInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            <View style={styles.searchWrap}>
+              <Feather name="search" size={16} color={colors.textMuted} style={styles.searchIcon} />
+              <AuthField
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search country or code"
+                style={styles.searchInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
             <FlatList
               data={filteredCountries}
               keyExtractor={(item) => `${item.country}-${item.code}`}
@@ -140,18 +162,18 @@ export function PhoneEntryScreen({ navigation }: Props) {
                 const active = item.code === countryCode.code && item.country === countryCode.country;
                 return (
                   <Pressable
-                    style={[styles.optRow, active ? styles.optRowActive : null]}
+                    style={({ pressed }) => [styles.optRow, pressed && styles.optRowPressed]}
                     onPress={() => {
                       setCountryCode(item);
                       setIsPickerOpen(false);
                       setQuery('');
                     }}
                   >
-                    <View>
-                      <Text style={styles.optCountry}>{item.country}</Text>
-                      <Text style={styles.optCode}>{item.code}</Text>
+                    <Text style={[styles.optCountry, active && styles.optCountryActive]}>{item.country}</Text>
+                    <Text style={styles.optCode}>{item.code}</Text>
+                    <View style={styles.optCheck}>
+                      {active ? <Feather name="check" size={17} color={colors.text} /> : null}
                     </View>
-                    {active ? <Text style={styles.optCheck}>✓</Text> : null}
                   </Pressable>
                 );
               }}
@@ -166,73 +188,79 @@ export function PhoneEntryScreen({ navigation }: Props) {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     kb: { flex: 1 },
-    scroll: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: spacing.lg },
+    scroll: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: spacing.sm },
     head: { marginTop: spacing.xl, marginBottom: spacing.xl },
-    inputRow: { flexDirection: 'row', gap: spacing.sm },
+    field: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 64,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      backgroundColor: c.card
+    },
+    fieldFocused: { borderColor: c.ink },
     countryBtn: {
-      width: 120,
-      borderRadius: 16,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      justifyContent: 'center'
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: '100%',
+      paddingLeft: spacing.md,
+      paddingRight: spacing.sm
     },
-    countryCode: { fontSize: 18, fontWeight: '800', color: c.text },
-    countryName: { fontSize: 12, color: c.textMuted, marginTop: 3 },
-    countryChevron: { position: 'absolute', top: 14, right: 12, fontSize: 14, color: c.textMuted, includeFontPadding: false },
-    phoneWrap: { flex: 1 },
+    countryCode: { fontFamily: fonts.sansSemiBold, fontSize: 18, color: c.text },
+    fieldDivider: { width: 1, height: 28, backgroundColor: c.border },
     phoneInput: {
-      height: 70,
-      borderRadius: 16,
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingHorizontal: 18,
-      fontSize: 22,
-      fontWeight: '700',
-      color: c.text
+      flex: 1,
+      height: '100%',
+      paddingHorizontal: spacing.md,
+      fontFamily: fonts.sansMedium,
+      fontSize: 20,
+      letterSpacing: 1,
+      color: c.text,
+      ...noWebOutline
     },
-    footer: { paddingTop: spacing.xl, gap: spacing.lg },
-    noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-    lock: { fontSize: 15 },
-    noteText: { flex: 1, fontSize: 13.5, lineHeight: 21, color: c.textMuted },
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+    countryName: { fontFamily: fonts.sans, fontSize: 12.5, color: c.textMuted, marginTop: spacing.xs, marginLeft: 4 },
+    footer: { paddingTop: spacing.xl, gap: spacing.md },
+    noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, paddingHorizontal: 4 },
+    noteIcon: { marginTop: 3 },
+    noteText: { flex: 1, fontFamily: fonts.sans, fontSize: 13, lineHeight: 20, color: c.textMuted },
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(13,10,16,0.5)', justifyContent: 'flex-end' },
     modalSheet: {
       height: '78%',
-      backgroundColor: c.card,
+      backgroundColor: c.bg,
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.sm
     },
-    modalHandle: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, marginBottom: spacing.md },
+    modalHandle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong, marginBottom: spacing.md },
     modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
-    modalTitle: { fontSize: 20, fontWeight: '800', color: c.text },
-    modalClose: { fontSize: 14, fontWeight: '700', color: c.brandText },
-    searchInput: {
-      height: 52,
-      borderRadius: 14,
-      backgroundColor: c.surface,
+    modalTitle: { fontFamily: fonts.displayBold, fontSize: 24, letterSpacing: -0.4, color: c.text },
+    modalClose: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
-      paddingHorizontal: spacing.md,
-      fontSize: 16,
-      color: c.text,
-      marginBottom: spacing.md
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center'
     },
+    searchWrap: { justifyContent: 'center', marginBottom: spacing.sm },
+    searchIcon: { position: 'absolute', left: spacing.md, zIndex: 1 },
+    searchInput: { paddingLeft: 42, paddingVertical: 13, fontSize: 15 },
     optRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: 14,
-      paddingHorizontal: 6,
+      minHeight: 52,
+      paddingHorizontal: 4,
       borderBottomWidth: 1,
       borderBottomColor: c.border
     },
-    optRowActive: { backgroundColor: c.surface },
-    optCountry: { fontSize: 16, fontWeight: '700', color: c.text },
-    optCode: { marginTop: 2, fontSize: 13, color: c.textMuted },
-    optCheck: { fontSize: 18, fontWeight: '800', color: c.primary }
+    optRowPressed: { backgroundColor: c.surface },
+    optCountry: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 15.5, color: c.text },
+    optCountryActive: { fontFamily: fonts.sansBold },
+    optCode: { fontFamily: fonts.sans, fontSize: 14, color: c.textMuted, marginRight: spacing.sm },
+    optCheck: { width: 20, alignItems: 'center' }
   });

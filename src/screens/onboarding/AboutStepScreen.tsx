@@ -5,6 +5,7 @@ import { OnboardingScaffold, OnbInput } from './OnboardingScaffold';
 import { TOTAL_STEPS, useOnboarding } from './OnboardingContext';
 import { useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
+import { fonts } from '../../theme/typography';
 
 const MAX = 500;
 
@@ -58,7 +59,7 @@ export function AboutStepScreen({ navigation }: any) {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    textarea: { minHeight: 130, textAlignVertical: 'top', paddingTop: 14 },
+    textarea: { minHeight: 150, textAlignVertical: 'top', paddingTop: 16, lineHeight: 23, fontFamily: fonts.sans },
     counterRow: { alignItems: 'flex-end', marginTop: 6 },
-    counter: { color: c.textFaint, fontSize: 12, fontWeight: '600' }
+    counter: { fontFamily: fonts.sansMedium, color: c.textMuted, fontSize: 12 }
   });

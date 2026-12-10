@@ -1,13 +1,14 @@
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { AuthShell, BackButton, Eyebrow } from '../../components/auth/AuthKit';
-import { HeroCarousel } from '../../components/auth/HeroCarousel';
+import { useState, type ReactNode } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { AuthField, AuthShell, BackButton, Eyebrow, useAuthText } from '../../components/auth/AuthKit';
+import { GradientButton } from '../../components/GradientButton';
 import { useAuth } from '../../hooks/useAuth';
 import { DEV_BYPASS_AUTH } from '../../constants/config';
-import { ThemedStatusBar, useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
+import { ThemedStatusBar, useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
+import { fonts } from '../../theme/typography';
 
 // Shared "choose a method" screen for both Sign up and Login.
 export function MethodScreenBase({
@@ -18,8 +19,8 @@ export function MethodScreenBase({
   mode: 'register' | 'login';
 }) {
   const { devBypass, googleSignIn, setPendingReferral } = useAuth();
-  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const authText = useAuthText();
   const isRegister = mode === 'register';
   const [showInvite, setShowInvite] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
@@ -53,27 +54,38 @@ export function MethodScreenBase({
   }
 
   return (
-    <AuthShell hero={<HeroCarousel />}>
+    <AuthShell>
       <ThemedStatusBar />
-      <BackButton onPress={() => navigation.goBack()} />
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+        <BackButton onPress={() => navigation.goBack()} />
 
-      <View style={styles.header}>
-        <Eyebrow>{isRegister ? 'Join Wovnn' : 'Welcome back'}</Eyebrow>
-        <Text style={styles.title}>{isRegister ? 'Create your\naccount' : 'Sign in to\nyour account'}</Text>
-        <Text style={styles.subtitle}>Choose how you’d like to continue</Text>
-      </View>
+        <View style={styles.header}>
+          <Eyebrow>{isRegister ? 'Join Wovnn' : 'Welcome back'}</Eyebrow>
+          <Text style={authText.title}>{isRegister ? 'Create your account' : 'Sign in to Wovnn'}</Text>
+          <Text style={authText.desc}>Choose how you’d like to continue.</Text>
+        </View>
 
-      <View style={styles.actions}>
-        <MethodRow
-          icon="📱"
-          iconBg={colors.brandGradient}
-          title="Use mobile number"
-          hint={isRegister ? 'We’ll send you a verification code' : 'Sign in with a one-time code'}
-          onPress={() => navigation.navigate('PhoneEntry')}
-          gradientIcon
-        />
-        <MethodRow icon="G" iconBg={['#FFFFFF', '#F1F1F1']} iconColor="#444" title="Continue with Google" hint="Fast and secure" onPress={handleGoogle} />
-        <MethodRow icon="f" iconBg={['#1877F2', '#0E5FD8']} title="Continue with Facebook" hint="Use your Facebook profile" onPress={handleSocial} />
+        <View style={styles.list}>
+          <MethodRow
+            icon={<Feather name="smartphone" size={19} color={styles.iconInk.color} />}
+            title="Use mobile number"
+            hint={isRegister ? 'We’ll send you a verification code' : 'Sign in with a one-time code'}
+            onPress={() => navigation.navigate('PhoneEntry')}
+          />
+          <MethodRow
+            icon={<Text style={styles.googleG}>G</Text>}
+            title="Continue with Google"
+            hint="Fast and secure"
+            onPress={handleGoogle}
+          />
+          <MethodRow
+            icon={<Feather name="facebook" size={18} color={styles.iconInk.color} />}
+            title="Continue with Facebook"
+            hint="Use your Facebook profile"
+            onPress={handleSocial}
+            last
+          />
+        </View>
 
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
@@ -81,32 +93,29 @@ export function MethodScreenBase({
           <View style={styles.dividerLine} />
         </View>
 
-        <Pressable
-          style={({ pressed }) => [styles.emailBtn, pressed ? styles.emailPressed : null]}
+        <GradientButton
+          variant="outline"
+          icon="mail"
+          title={isRegister ? 'Sign up with email' : 'Log in with email'}
           onPress={() => navigation.navigate('Auth', { initialMode: mode })}
-        >
-          <Text style={styles.emailLabel}>{isRegister ? 'Sign up with Email' : 'Log in with Email'}</Text>
-        </Pressable>
+        />
 
         <View style={styles.switchRow}>
           <Text style={styles.switchText}>{isRegister ? 'Already have an account?' : 'New to Wovnn?'}</Text>
-          <Text
-            style={styles.switchAction}
-            onPress={() => navigation.replace(isRegister ? 'LoginMethod' : 'SignUpMethod')}
-          >
-            {isRegister ? ' Sign in' : ' Create one'}
+          <Text style={styles.switchAction} onPress={() => navigation.replace(isRegister ? 'LoginMethod' : 'SignUpMethod')}>
+            {isRegister ? 'Sign in' : 'Create one'}
           </Text>
         </View>
 
         {isRegister ? (
           <View style={styles.inviteWrap}>
             {showInvite ? (
-              <TextInput
+              <AuthField
                 style={styles.inviteInput}
                 placeholder="Invite code (optional)"
-                placeholderTextColor={colors.textFaint}
                 autoCapitalize="characters"
                 autoCorrect={false}
+                autoFocus
                 maxLength={10}
                 value={inviteCode}
                 onChangeText={(t) => {
@@ -117,113 +126,81 @@ export function MethodScreenBase({
                 }}
               />
             ) : (
-              <Text style={styles.inviteLink} onPress={() => setShowInvite(true)}>
-                Have an invite code?
-              </Text>
+              <Pressable onPress={() => setShowInvite(true)} hitSlop={10} style={styles.inviteLinkRow}>
+                <Feather name="gift" size={14} color={styles.inviteLink.color} />
+                <Text style={styles.inviteLink}>Have an invite code?</Text>
+              </Pressable>
             )}
           </View>
         ) : null}
-      </View>
+      </ScrollView>
     </AuthShell>
   );
 }
 
 function MethodRow({
   icon,
-  iconBg,
-  iconColor = '#fff',
   title,
   hint,
   onPress,
-  gradientIcon
+  last
 }: {
-  icon: string;
-  iconBg: readonly [string, string, ...string[]];
-  iconColor?: string;
+  icon: ReactNode;
   title: string;
   hint: string;
   onPress: () => void;
-  gradientIcon?: boolean;
+  last?: boolean;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]} onPress={onPress}>
-      <LinearGradient colors={iconBg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.rowIcon}>
-        <Text style={[styles.rowIconText, { color: iconColor, fontSize: gradientIcon ? 20 : 18 }]}>{icon}</Text>
-      </LinearGradient>
+    <Pressable
+      style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && styles.rowPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+    >
+      <View style={styles.rowIcon}>{icon}</View>
       <View style={styles.rowInfo}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text style={styles.rowHint}>{hint}</Text>
       </View>
-      <Text style={styles.chevron}>›</Text>
+      <Feather name="chevron-right" size={18} color={colors.textMuted} />
     </Pressable>
   );
 }
 
-// The glass rows/buttons sit over the HeroCarousel photos, so they use
-// scrim-matched translucent washes: dark keeps the original literals (card
-// tint over the dark scrim); light mirrors them with warm-white glass and ink
-// hairlines over the cream scrim.
-const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
+const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    header: { marginTop: spacing.xl, marginBottom: spacing.xl, gap: 6 },
-    title: { color: c.text, fontSize: 36, fontWeight: '900', letterSpacing: -1, lineHeight: 42 },
-    subtitle: { color: c.textMuted, fontSize: 15, fontWeight: '500', marginTop: 4 },
-    actions: { gap: spacing.sm },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: 18,
-      padding: 14,
-      backgroundColor: mode === 'dark' ? 'rgba(28,21,40,0.72)' : 'rgba(255,253,251,0.72)',
-      borderWidth: 1,
-      borderColor: mode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(35,26,47,0.14)'
-    },
-    rowPressed: { backgroundColor: mode === 'dark' ? 'rgba(40,30,56,0.85)' : 'rgba(244,238,240,0.85)' },
-    rowIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-    rowIconText: { fontWeight: '800' },
-    rowInfo: { flex: 1 },
-    rowTitle: { color: c.text, fontSize: 15, fontWeight: '700', marginBottom: 2 },
-    rowHint: { color: c.textMuted, fontSize: 12.5, fontWeight: '500' },
-    chevron: {
-      color: c.textMuted,
-      fontSize: 26,
-      fontWeight: '300',
-      marginLeft: 8,
-      textAlignVertical: 'center',
-      includeFontPadding: false
-    },
-    dividerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.xs },
-    dividerLine: { flex: 1, height: 1, backgroundColor: c.border },
-    dividerText: { color: c.textFaint, fontSize: 13, fontWeight: '600', paddingHorizontal: spacing.md },
-    emailBtn: {
-      height: 54,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1.5,
-      borderColor: mode === 'dark' ? 'rgba(255,255,255,0.7)' : 'rgba(35,26,47,0.7)',
-      backgroundColor: mode === 'dark' ? 'rgba(28,21,40,0.55)' : 'rgba(255,253,251,0.55)'
-    },
-    emailPressed: { backgroundColor: mode === 'dark' ? 'rgba(40,30,56,0.75)' : 'rgba(244,238,240,0.75)' },
-    emailLabel: { color: c.text, fontSize: 15, fontWeight: '700' },
-    switchRow: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.sm },
-    switchText: { color: c.textMuted, fontSize: 14 },
-    switchAction: { color: c.brandText, fontSize: 14, fontWeight: '800' },
-    inviteWrap: { alignItems: 'center', marginTop: spacing.sm },
-    inviteLink: { color: c.textFaint, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
-    inviteInput: {
-      alignSelf: 'stretch',
-      height: 48,
-      borderRadius: 14,
+    scroll: { flexGrow: 1, paddingBottom: spacing.lg },
+    header: { marginTop: spacing.xl, marginBottom: spacing.xl },
+    // One grouped card with hairline separators, rather than three floating tiles.
+    list: { backgroundColor: c.card, borderRadius: 22, borderWidth: 1, borderColor: c.border, overflow: 'hidden' },
+    row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: 16, gap: 14 },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: c.border },
+    rowPressed: { backgroundColor: c.surface },
+    rowIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       borderWidth: 1,
       borderColor: c.border,
-      backgroundColor: mode === 'dark' ? 'rgba(28,21,40,0.55)' : 'rgba(255,253,251,0.55)',
-      paddingHorizontal: spacing.md,
-      color: c.text,
-      fontSize: 15,
-      fontWeight: '700',
-      letterSpacing: 2,
-      textAlign: 'center'
-    }
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    iconInk: { color: c.text },
+    googleG: { fontFamily: fonts.sansBold, fontSize: 17, color: c.text },
+    rowInfo: { flex: 1 },
+    rowTitle: { fontFamily: fonts.sansSemiBold, color: c.text, fontSize: 15.5 },
+    rowHint: { fontFamily: fonts.sans, color: c.textMuted, fontSize: 13, marginTop: 2 },
+    dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: spacing.lg },
+    dividerLine: { flex: 1, height: 1, backgroundColor: c.border },
+    dividerText: { fontFamily: fonts.displayItalic, color: c.textMuted, fontSize: 14, paddingHorizontal: spacing.md },
+    switchRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: spacing.lg },
+    switchText: { fontFamily: fonts.sans, color: c.textMuted, fontSize: 14 },
+    switchAction: { fontFamily: fonts.sansBold, color: c.text, fontSize: 14, textDecorationLine: 'underline' },
+    inviteWrap: { alignItems: 'center', marginTop: spacing.md },
+    inviteLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+    inviteLink: { fontFamily: fonts.sansSemiBold, color: c.textMuted, fontSize: 13 },
+    inviteInput: { alignSelf: 'stretch', textAlign: 'center', letterSpacing: 2, fontFamily: fonts.sansBold }
   });

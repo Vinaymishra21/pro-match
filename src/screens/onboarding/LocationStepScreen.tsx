@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import { FieldLabel, useAuthText } from '../../components/auth/AuthKit';
 import { OnboardingScaffold, OnbInput } from './OnboardingScaffold';
 import { TOTAL_STEPS, useOnboarding, type OnboardingDraft } from './OnboardingContext';
-import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
 import { fonts } from '../../theme/typography';
@@ -118,31 +119,32 @@ export function LocationStepScreen({ navigation }: any) {
         // Confirmation: we have a GPS fix and a friendly city label.
         <View style={styles.detectedCard}>
           <View style={styles.detectedIconWrap}>
-            <Text style={styles.detectedIcon}>📍</Text>
+            <Feather name="map-pin" size={18} color={colors.success} />
           </View>
           <View style={styles.detectedTextWrap}>
             <Text style={styles.detectedCity} numberOfLines={1}>{city}</Text>
             <Text style={styles.detectedSub}>Location set — you'll see people nearby first</Text>
           </View>
-          <Text style={styles.detectedTick}>✓</Text>
+          <Feather name="check" size={20} color={colors.success} />
         </View>
       ) : (
         <Pressable
           onPress={detect}
           disabled={detecting}
           style={({ pressed }) => [styles.detectCard, pressed && !detecting ? styles.detectCardPressed : null]}
+          accessibilityRole="button"
         >
           <View style={styles.detectIconWrap}>
-            <Text style={styles.detectIcon}>📍</Text>
+            <Feather name="navigation" size={17} color={colors.text} />
           </View>
           <View style={styles.detectTextWrap}>
             <Text style={styles.detectTitle}>Use my location</Text>
             <Text style={styles.detectSub}>Fast, precise, and private — we never show your exact spot</Text>
           </View>
           {detecting ? (
-            <ActivityIndicator color={colors.primary} />
+            <ActivityIndicator color={colors.text} />
           ) : (
-            <Text style={styles.detectChevron}>›</Text>
+            <Feather name="chevron-right" size={18} color={colors.textMuted} />
           )}
         </Pressable>
       )}
@@ -179,78 +181,55 @@ export function LocationStepScreen({ navigation }: any) {
   );
 }
 
-// The "detected" card uses success-tinted washes: dark keeps the original
-// rgba(52,211,153,…) literals (darkTheme.success #34D399); light mirrors the
-// same opacities with lightTheme.success #047857 → rgb(4,120,87).
-const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
+const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     detectCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      backgroundColor: c.surface,
-      borderWidth: 1.5,
-      borderColor: c.brandBorder,
-      borderRadius: 18,
+      gap: 14,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderRadius: 22,
       padding: spacing.md
     },
-    detectCardPressed: { backgroundColor: c.surfaceStrong },
+    detectCardPressed: { backgroundColor: c.surface },
     detectIconWrap: {
       width: 44,
       height: 44,
       borderRadius: 22,
-      backgroundColor: c.brandSoft,
+      borderWidth: 1,
+      borderColor: c.border,
       alignItems: 'center',
       justifyContent: 'center'
     },
-    detectIcon: { fontSize: 20 },
     detectTextWrap: { flex: 1 },
-    detectTitle: { fontFamily: fonts.sansBold, color: c.text, fontSize: 16, fontWeight: '700' },
-    detectSub: {
-      fontFamily: fonts.sansMedium,
-      color: c.textMuted,
-      fontSize: 12,
-      lineHeight: 17,
-      marginTop: 2
-    },
-    detectChevron: { color: c.brandText, fontSize: 26, fontWeight: '700', marginLeft: spacing.xs },
+    detectTitle: { fontFamily: fonts.sansSemiBold, color: c.text, fontSize: 16 },
+    detectSub: { fontFamily: fonts.sans, color: c.textMuted, fontSize: 13, lineHeight: 19, marginTop: 2 },
     detectedCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      backgroundColor: mode === 'dark' ? 'rgba(52,211,153,0.1)' : 'rgba(4,120,87,0.1)',
-      borderWidth: 1.5,
-      borderColor: mode === 'dark' ? 'rgba(52,211,153,0.4)' : 'rgba(4,120,87,0.4)',
-      borderRadius: 18,
+      gap: 14,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.success,
+      borderRadius: 22,
       padding: spacing.md
     },
     detectedIconWrap: {
       width: 44,
       height: 44,
       borderRadius: 22,
-      backgroundColor: mode === 'dark' ? 'rgba(52,211,153,0.15)' : 'rgba(4,120,87,0.15)',
+      borderWidth: 1,
+      borderColor: c.border,
       alignItems: 'center',
       justifyContent: 'center'
     },
-    detectedIcon: { fontSize: 20 },
     detectedTextWrap: { flex: 1 },
-    detectedCity: { fontFamily: fonts.sansBold, color: c.text, fontSize: 16, fontWeight: '700' },
-    detectedSub: {
-      fontFamily: fonts.sansMedium,
-      color: c.textMuted,
-      fontSize: 12,
-      lineHeight: 17,
-      marginTop: 2
-    },
-    detectedTick: { color: c.success, fontSize: 20, fontWeight: '900', marginLeft: spacing.xs },
-    altLink: { alignSelf: 'center', marginTop: spacing.md },
-    altLinkText: { fontFamily: fonts.sansBold, color: c.textMuted, fontSize: 13, fontWeight: '700' },
-    hint: {
-      fontFamily: fonts.sansMedium,
-      color: c.textDim,
-      fontSize: 13,
-      lineHeight: 19,
-      marginTop: spacing.md
-    },
+    detectedCity: { fontFamily: fonts.display, color: c.text, fontSize: 18 },
+    detectedSub: { fontFamily: fonts.sans, color: c.textMuted, fontSize: 13, lineHeight: 19, marginTop: 2 },
+    altLink: { alignSelf: 'center', marginTop: spacing.md, minHeight: 44, justifyContent: 'center' },
+    altLinkText: { fontFamily: fonts.sansSemiBold, color: c.text, fontSize: 13.5, textDecorationLine: 'underline' },
+    hint: { fontFamily: fonts.sans, color: c.textDim, fontSize: 13.5, lineHeight: 20, marginTop: spacing.sm },
     manualWrap: { marginTop: spacing.lg }
   });

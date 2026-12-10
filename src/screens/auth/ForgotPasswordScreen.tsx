@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { AuthShell, BackButton, Eyebrow, GradientButton, useAuthText } from '../../components/auth/AuthKit';
+import { AuthField, AuthShell, BackButton, Eyebrow, FieldLabel, useAuthText } from '../../components/auth/AuthKit';
+import { GradientButton } from '../../components/GradientButton';
 import { useAuth } from '../../hooks/useAuth';
 import { forgotPassword, resetPassword } from '../../services/apiService';
 import { ThemedStatusBar, useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
+import { fonts } from '../../theme/typography';
 import type { AuthStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ForgotPassword'>;
@@ -68,7 +71,7 @@ export function ForgotPasswordScreen({ route, navigation }: Props) {
     <AuthShell>
       <ThemedStatusBar />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.lg }}>
           <BackButton onPress={() => (requesting ? navigation.goBack() : setStep('request'))} />
 
           <View style={styles.head}>
@@ -82,32 +85,40 @@ export function ForgotPasswordScreen({ route, navigation }: Props) {
           </View>
 
           {requesting ? (
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Email"
-              placeholderTextColor={colors.textFaint}
-              style={styles.input}
+            <View>
+              <FieldLabel>Email</FieldLabel>
+              <AuthField
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
               autoCapitalize="none"
-              keyboardType="email-address"
-            />
+                keyboardType="email-address"
+                autoComplete="email"
+              />
+            </View>
           ) : (
             <View style={styles.fields}>
-              {devCode ? <Text style={styles.devHint}>Dev code: {devCode}</Text> : null}
-              <TextInput
+              {devCode ? (
+                <View style={styles.devHintRow}>
+                  <Feather name="info" size={13} color={colors.textMuted} />
+                  <Text style={styles.devHint}>Dev code: {devCode}</Text>
+                </View>
+              ) : null}
+              <FieldLabel>Reset code</FieldLabel>
+              <AuthField
                 value={code}
                 onChangeText={setCode}
                 placeholder="6-digit code"
-                placeholderTextColor={colors.textFaint}
-                style={styles.input}
+                style={styles.codeInput}
                 keyboardType="number-pad"
+                maxLength={6}
               />
-              <TextInput
+              <View style={{ height: spacing.sm }} />
+              <FieldLabel>New password</FieldLabel>
+              <AuthField
                 value={newPassword}
                 onChangeText={setNewPassword}
-                placeholder="New password"
-                placeholderTextColor={colors.textFaint}
-                style={styles.input}
+                placeholder="At least 6 characters"
                 secureTextEntry
               />
             </View>
@@ -120,7 +131,7 @@ export function ForgotPasswordScreen({ route, navigation }: Props) {
             onPress={requesting ? requestCode : submitReset}
             disabled={busy || (requesting ? !email.trim() : !code.trim() || newPassword.length < 6)}
             loading={busy}
-            style={{ marginTop: spacing.lg }}
+            style={{ marginTop: spacing.xl }}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -130,18 +141,9 @@ export function ForgotPasswordScreen({ route, navigation }: Props) {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    head: { marginTop: spacing.xl, marginBottom: spacing.lg },
-    fields: { gap: spacing.sm },
-    input: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 14,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 15,
-      color: c.text,
-      fontSize: 15,
-      fontWeight: '600'
-    },
-    devHint: { color: c.brandText, fontSize: 13, fontWeight: '700' }
+    head: { marginTop: spacing.xl, marginBottom: spacing.xl },
+    fields: { gap: 0 },
+    codeInput: { fontFamily: fonts.sansSemiBold, fontSize: 18, letterSpacing: 4 },
+    devHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md },
+    devHint: { fontFamily: fonts.sansMedium, color: c.textMuted, fontSize: 13 }
   });

@@ -1,12 +1,13 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { FieldLabel, useAuthText } from '../../components/auth/AuthKit';
+import { FieldLabel, noWebOutline, useAuthText } from '../../components/auth/AuthKit';
 import { OnboardingScaffold } from './OnboardingScaffold';
 import { TOTAL_STEPS, useOnboarding } from './OnboardingContext';
 import { ageFromDob } from '../../utils/onboarding';
 import { useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
+import { fonts } from '../../theme/typography';
 
 // Builds a Date from D/M/Y only if it's a real calendar date (rejects 31 Feb etc).
 function buildDate(d: string, m: string, y: string): Date | null {
@@ -28,6 +29,7 @@ export function DobScreen({ navigation }: any) {
   const [day, setDay] = useState(initial ? String(initial.getDate()) : '');
   const [month, setMonth] = useState(initial ? String(initial.getMonth() + 1) : '');
   const [year, setYear] = useState(initial ? String(initial.getFullYear()) : '');
+  const [focus, setFocus] = useState<'d' | 'm' | 'y' | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -86,7 +88,11 @@ export function DobScreen({ navigation }: any) {
           placeholder="DD"
           placeholderTextColor={colors.textFaint}
           keyboardType="number-pad"
-          style={[styles.cell, styles.cellSm]}
+          style={[styles.cell, styles.cellSm, focus === 'd' && styles.cellFocused]}
+          onFocus={() => setFocus('d')}
+          onBlur={() => setFocus(null)}
+          selectionColor={colors.primary}
+          accessibilityLabel="Day"
           maxLength={2}
         />
         <TextInput
@@ -100,7 +106,11 @@ export function DobScreen({ navigation }: any) {
           placeholder="MM"
           placeholderTextColor={colors.textFaint}
           keyboardType="number-pad"
-          style={[styles.cell, styles.cellSm]}
+          style={[styles.cell, styles.cellSm, focus === 'm' && styles.cellFocused]}
+          onFocus={() => setFocus('m')}
+          onBlur={() => setFocus(null)}
+          selectionColor={colors.primary}
+          accessibilityLabel="Month"
           maxLength={2}
         />
         <TextInput
@@ -110,11 +120,15 @@ export function DobScreen({ navigation }: any) {
           placeholder="YYYY"
           placeholderTextColor={colors.textFaint}
           keyboardType="number-pad"
-          style={[styles.cell, styles.cellLg]}
+          style={[styles.cell, styles.cellLg, focus === 'y' && styles.cellFocused]}
+          onFocus={() => setFocus('y')}
+          onBlur={() => setFocus(null)}
+          selectionColor={colors.primary}
+          accessibilityLabel="Year"
           maxLength={4}
         />
       </View>
-      {valid ? <Text style={styles.ageHint}>You're {age} 🎂</Text> : null}
+      {valid ? <Text style={styles.ageHint}>You’re {age}.</Text> : null}
       {err ? <Text style={authText.error}>{err}</Text> : null}
     </OnboardingScaffold>
   );
@@ -124,17 +138,19 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     row: { flexDirection: 'row', gap: spacing.sm },
     cell: {
-      backgroundColor: c.surface,
+      backgroundColor: c.card,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.borderStrong,
       borderRadius: 16,
-      paddingVertical: 16,
+      height: 64,
       color: c.text,
-      fontSize: 20,
-      fontWeight: '800',
-      textAlign: 'center'
+      fontFamily: fonts.display,
+      fontSize: 24,
+      textAlign: 'center',
+      ...noWebOutline
     },
-    cellSm: { width: 74 },
-    cellLg: { flex: 1 },
-    ageHint: { color: c.brandText, fontWeight: '800', fontSize: 14, marginTop: spacing.md }
+    cellFocused: { borderColor: c.ink },
+    cellSm: { width: 78 },
+    cellLg: { flex: 1, minWidth: 0 },
+    ageHint: { fontFamily: fonts.displayItalic, color: c.textDim, fontSize: 18, marginTop: spacing.md }
   });

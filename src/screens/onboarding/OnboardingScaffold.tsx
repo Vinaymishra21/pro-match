@@ -1,27 +1,18 @@
 import { type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type TextInputProps
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkBackground } from '../../components/DarkBackground';
+import { GradientButton } from '../../components/GradientButton';
+import { AuthField } from '../../components/auth/AuthKit';
 import { ThemedStatusBar, useTheme, useThemedStyles } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
 import { fonts } from '../../theme/typography';
 
-// One consistent frame for every onboarding step: progress bar + back/skip in
-// the header, a big title/subtitle, the step's content, and a sticky primary
-// button. Keeps the whole wizard feeling like one premium flow.
+// One consistent frame for every onboarding step: back · step count · skip,
+// a fine progress thread (hairline with a claret segment), a kicker + serif
+// question, the step's content, and an ink Continue pill pinned at the bottom.
 export function OnboardingScaffold({
   step,
   total,
@@ -62,27 +53,43 @@ export function OnboardingScaffold({
       <ThemedStatusBar />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.root, { paddingTop: topPad + spacing.sm }]}
+        style={[styles.root, { paddingTop: topPad + spacing.xs }]}
       >
-        {/* Header: back · progress · skip */}
+        {/* Header: back · step count · skip */}
         <View style={styles.header}>
           {onBack ? (
-            <Pressable onPress={onBack} hitSlop={12} style={styles.iconBtn}>
-              <Text style={styles.backIcon}>←</Text>
+            <Pressable
+              onPress={onBack}
+              hitSlop={12}
+              style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
+              <Feather name="chevron-left" size={20} color={colors.text} />
             </Pressable>
           ) : (
-            <View style={styles.iconBtn} />
+            <View style={styles.side} />
           )}
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-          </View>
+          <Text style={styles.count}>
+            {step} <Text style={styles.countOf}>/ {total}</Text>
+          </Text>
           {onSkip ? (
-            <Pressable onPress={onSkip} hitSlop={12} style={styles.skipBtn}>
+            <Pressable onPress={onSkip} hitSlop={12} style={styles.skipBtn} accessibilityRole="button">
               <Text style={styles.skipText}>Skip</Text>
             </Pressable>
           ) : (
-            <View style={styles.iconBtn} />
+            <View style={styles.side} />
           )}
+        </View>
+
+        {/* The progress thread */}
+        <View
+          style={styles.thread}
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: total, now: step }}
+        >
+          <View style={[styles.threadFill, { width: `${progress * 100}%` }]} />
+          <View style={[styles.threadKnot, { left: `${progress * 100}%` }]} />
         </View>
 
         <Body
@@ -91,105 +98,82 @@ export function OnboardingScaffold({
             ? { contentContainerStyle: styles.bodyContent, showsVerticalScrollIndicator: false, keyboardShouldPersistTaps: 'handled' as const }
             : {})}
         >
-          <Text style={styles.stepLabel}>STEP {step} OF {total}</Text>
+          <Text style={styles.kicker}>
+            Step {step} of {total}
+          </Text>
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           <View style={styles.content}>{children}</View>
         </Body>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <Pressable onPress={onNext} disabled={nextDisabled || loading}>
-            <LinearGradient
-              colors={colors.brandGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.cta, nextDisabled ? styles.ctaDisabled : null]}
-            >
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>{nextLabel}</Text>}
-            </LinearGradient>
-          </Pressable>
+        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+          <GradientButton title={nextLabel} onPress={onNext} disabled={nextDisabled} loading={loading} />
         </View>
       </KeyboardAvoidingView>
     </DarkBackground>
   );
 }
 
-// Themed glass text input used across the steps.
+// Hairline text input used across the steps (ink border on focus).
 export function OnbInput(props: TextInputProps) {
-  const { colors } = useTheme();
-  const styles = useThemedStyles(makeStyles);
-  return <TextInput placeholderTextColor={colors.textFaint} {...props} style={[styles.input, props.style]} />;
+  return <AuthField {...props} />;
 }
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     root: { flex: 1, paddingHorizontal: spacing.lg },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
-    iconBtn: { width: 44, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
-    backIcon: {
-      fontSize: 24,
-      lineHeight: 40,
-      color: c.text,
-      textAlign: 'center',
-      textAlignVertical: 'center',
-      includeFontPadding: false
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+    side: { width: 44, height: 40 },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center'
     },
-    // Track color == c.border (dark value is the same rgba(255,255,255,0.1) literal).
-    progressTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' },
-    progressFill: { height: '100%', borderRadius: 3, backgroundColor: c.primary },
+    count: { fontFamily: fonts.display, fontSize: 15, color: c.text },
+    countOf: { fontFamily: fonts.sans, fontSize: 13, color: c.textMuted },
     skipBtn: { width: 44, height: 40, alignItems: 'flex-end', justifyContent: 'center' },
-    skipText: { fontFamily: fonts.sansBold, color: c.textMuted, fontSize: 14, fontWeight: '700' },
+    skipText: { fontFamily: fonts.sansSemiBold, color: c.textMuted, fontSize: 14 },
+    thread: { height: 1, backgroundColor: c.borderStrong, marginTop: spacing.md, marginBottom: spacing.xl },
+    threadFill: { position: 'absolute', left: 0, top: -0.5, height: 2, borderRadius: 1, backgroundColor: c.primary },
+    threadKnot: {
+      position: 'absolute',
+      top: -2.5,
+      width: 6,
+      height: 6,
+      marginLeft: -3,
+      borderRadius: 3,
+      backgroundColor: c.primary
+    },
     body: { flex: 1 },
     bodyContent: { paddingBottom: spacing.xl },
-    stepLabel: {
-      fontFamily: fonts.sansExtraBold,
-      color: c.brandText,
-      fontWeight: '800',
+    kicker: {
+      fontFamily: fonts.sansBold,
+      color: c.gold,
       fontSize: 11,
       lineHeight: 15,
-      letterSpacing: 1.6
+      letterSpacing: 1.6,
+      textTransform: 'uppercase'
     },
     title: {
       fontFamily: fonts.displayBold,
-      fontSize: 30,
-      fontWeight: '700',
+      fontSize: 33,
       color: c.text,
-      letterSpacing: -0.5,
-      marginTop: 6,
-      lineHeight: 38
+      letterSpacing: -0.6,
+      marginTop: spacing.xs,
+      lineHeight: 40
     },
     subtitle: {
       fontFamily: fonts.sans,
       color: c.textMuted,
       fontSize: 15,
-      letterSpacing: 0.1,
       marginTop: spacing.sm,
-      lineHeight: 22
+      lineHeight: 23
     },
     content: { marginTop: spacing.xl },
-    input: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 16,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 16,
-      color: c.text,
-      fontSize: 16,
-      fontFamily: fonts.sans
-    },
-    footer: { paddingTop: spacing.sm },
-    cta: {
-      height: 56,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: c.primary,
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.5,
-      shadowRadius: 20,
-      elevation: 8
-    },
-    ctaDisabled: { opacity: 0.4 },
-    ctaText: { fontFamily: fonts.sansExtraBold, color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 }
+    footer: { paddingTop: spacing.sm }
   });
