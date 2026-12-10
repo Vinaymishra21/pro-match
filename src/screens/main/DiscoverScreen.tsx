@@ -26,6 +26,7 @@ import { MatchCelebration, type MatchInfo } from '../../components/MatchCelebrat
 import { SuperLikeToast } from '../../components/SuperLikeToast';
 import { WovnnLoader } from '../../components/WovnnLoader';
 import { ProfileDetailModal } from '../../components/ProfileDetailModal';
+import { ChevronUpIcon, CloseIcon, HeartIcon, StarIcon, UndoIcon } from '../../components/icons';
 import { PROFESSIONS } from '../../constants/professions';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -37,7 +38,7 @@ import {
 } from '../../services/apiService';
 import { ApiError } from '../../services/apiClient';
 import type { FilterState } from '../../types';
-import { professionTheme } from '../../theme/professionTheme';
+import { lighten, professionTheme } from '../../theme/professionTheme';
 import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
@@ -573,14 +574,6 @@ export function DiscoverScreen({ navigation }: Props) {
 
               <Pressable style={styles.swipeWrap} onPress={() => setDetailOpen(true)}>
                 <ProfileCard profile={current} />
-                {current.boosted ? (
-                  <View style={styles.boostedTag}>
-                    <Text style={styles.boostedTagText}>⚡ Boosted</Text>
-                  </View>
-                ) : null}
-                <View style={styles.tapHint}>
-                  <Text style={styles.tapHintText}>tap for details</Text>
-                </View>
               </Pressable>
             </Animated.View>
           )}
@@ -589,38 +582,20 @@ export function DiscoverScreen({ navigation }: Props) {
         {/* Action buttons */}
         {current && !error && !locked ? (
           <View style={styles.actions}>
-            <Pressable
-              style={[styles.actionBtn, styles.undoBtn]}
-              onPress={handleUndo}
-              disabled={submitting}
-            >
-              <Text style={styles.undoIcon}>↩</Text>
+            <Pressable style={styles.undoBtn} onPress={handleUndo} disabled={submitting}>
+              <UndoIcon size={15} color={colors.textMuted} />
             </Pressable>
-            <Pressable
-              style={[styles.actionBtn, styles.passBtn]}
-              onPress={() => handleSwipe('pass')}
-              disabled={submitting}
-            >
-              <Text style={styles.passIcon}>✕</Text>
+            <Pressable style={styles.passBtn} onPress={() => handleSwipe('pass')} disabled={submitting}>
+              <CloseIcon size={18} color={colors.text} />
             </Pressable>
             <Pressable onPress={handleSuperLike} disabled={submitting}>
-              <LinearGradient
-                colors={colors.goldGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.actionBtn, styles.superBtn]}
-              >
-                <Text style={styles.superIcon}>★</Text>
+              <LinearGradient colors={colors.goldGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.superBtn}>
+                <StarIcon size={21} color="#fff" />
               </LinearGradient>
             </Pressable>
             <Pressable onPress={() => handleSwipe('like')} disabled={submitting}>
-              <LinearGradient
-                colors={viewingTheme.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.actionBtn, styles.likeBtn]}
-              >
-                <Text style={styles.likeIcon}>♥</Text>
+              <LinearGradient colors={viewingTheme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.likeBtn, { shadowColor: viewingTheme.accent }]}>
+                <HeartIcon size={27} color="#fff" />
               </LinearGradient>
             </Pressable>
           </View>
@@ -640,6 +615,7 @@ export function DiscoverScreen({ navigation }: Props) {
         onClose={() => setDetailOpen(false)}
         onLike={() => flingOff('like')}
         onPass={() => flingOff('pass')}
+        onSuperLike={handleSuperLike}
       />
 
       {superToast ? (
@@ -675,7 +651,9 @@ function distanceLabel(km: number) {
 function ProfileCard({ profile }: { profile: DiscoverProfile }) {
   const styles = useThemedStyles(makeStyles);
   const theme = professionTheme(profile.profession);
+  const wc = theme.gradient[0]; // readable "world colour" for the chip + accents
   const photo = profile.photos && profile.photos.length > 0 ? profile.photos[0] : null;
+  const photoCount = profile.photos ? profile.photos.length : 0;
   const hasDistance = typeof profile.distanceKm === 'number';
 
   return (
@@ -690,18 +668,45 @@ function ProfileCard({ profile }: { profile: DiscoverProfile }) {
         </LinearGradient>
       )}
 
-      <LinearGradient colors={['transparent', 'rgba(8,12,24,0.92)']} style={styles.cardOverlay}>
-        <ProfessionBadge profession={profile.profession} verified={profile.professionVerified} />
+      {/* Long soft photo scrim (never a hard band) */}
+      <LinearGradient
+        colors={['rgba(10,7,16,0)', 'rgba(10,7,16,0.12)', 'rgba(10,7,16,0.42)', 'rgba(10,7,16,0.78)', 'rgba(10,7,16,0.94)']}
+        locations={[0, 0.18, 0.42, 0.74, 1]}
+        style={styles.cardScrim}
+        pointerEvents="none"
+      />
+
+      {profile.boosted ? (
+        <View style={styles.boostedTag}>
+          <Text style={styles.boostedTagText}>⚡ Boosted</Text>
+        </View>
+      ) : null}
+
+      {/* Photo-dot rail — hints there's more to see */}
+      {photoCount > 1 ? (
+        <View style={styles.dotRail} pointerEvents="none">
+          <View style={styles.dotActive} />
+          {Array.from({ length: Math.min(photoCount - 1, 4) }).map((_, i) => (
+            <View key={i} style={styles.dot} />
+          ))}
+        </View>
+      ) : null}
+
+      <View style={styles.cardInfo} pointerEvents="none">
+        <View style={[styles.worldChip, { backgroundColor: wc + '2e', borderColor: lighten(wc, 0.3, 0.7), shadowColor: wc }]}>
+          <Text style={styles.worldChipEmoji}>{theme.emoji}</Text>
+          <Text style={[styles.worldChipText, { color: lighten(wc, 0.55) }]} numberOfLines={1}>{profile.profession}</Text>
+        </View>
         <View style={styles.cardNameRow}>
           <Text style={styles.cardName}>
             {profile.name}
             {profile.age ? `, ${profile.age}` : ''}
           </Text>
-          {profile.professionVerified ? <VerifiedTick size={22} /> : null}
+          {profile.professionVerified ? <VerifiedTick size={20} /> : null}
         </View>
         {profile.headline ? <Text style={styles.cardHeadline}>{profile.headline}</Text> : null}
         {profile.bio ? (
-          <Text style={styles.cardBio} numberOfLines={3}>
+          <Text style={styles.cardBio} numberOfLines={2}>
             {profile.bio}
           </Text>
         ) : null}
@@ -709,12 +714,18 @@ function ProfileCard({ profile }: { profile: DiscoverProfile }) {
           <Text style={styles.cardLocation} numberOfLines={1}>
             📍 {profile.location ? profile.location : ''}
             {profile.location && hasDistance ? ' · ' : ''}
-            {hasDistance ? (
-              <Text style={styles.cardDistance}>{distanceLabel(profile.distanceKm as number)}</Text>
-            ) : null}
+            {hasDistance ? distanceLabel(profile.distanceKm as number) : ''}
           </Text>
         ) : null}
-      </LinearGradient>
+        {/* Premium "tap to expand" affordance */}
+        <View style={[styles.morePill, { backgroundColor: wc + '1f' }]}>
+          <ChevronUpIcon size={11} color="rgba(255,255,255,0.75)" />
+          <Text style={styles.morePillText}>MORE</Text>
+        </View>
+      </View>
+
+      {/* A sliver of the detail sheet peeking beneath */}
+      <View style={styles.peekStrip} pointerEvents="none" />
     </View>
   );
 }
@@ -808,17 +819,54 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
     chipLock: { fontSize: 11, marginLeft: 6 },
     cardArea: { flex: 1, marginTop: spacing.md, marginBottom: spacing.md },
     swipeWrap: { flex: 1 },
-    // Hint pill + stamps sit ON the photo card — keep their scrims/whites as-is.
-    tapHint: {
-      position: 'absolute',
-      top: spacing.md,
-      alignSelf: 'center',
-      backgroundColor: 'rgba(0,0,0,0.35)',
+    // Stamps + info sit ON the photo card — keep their scrims/whites as-is.
+    cardScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '64%' },
+    dotRail: { position: 'absolute', right: 12, top: '42%', alignItems: 'center', gap: 7 },
+    dotActive: { width: 5, height: 16, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.9)' },
+    dot: { width: 5, height: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.35)' },
+    cardInfo: { position: 'absolute', left: 0, right: 0, bottom: 12, paddingHorizontal: 22, gap: 8 },
+    worldChip: {
+      alignSelf: 'flex-start',
+      maxWidth: '92%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 13,
+      paddingVertical: 5,
       borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 5
+      borderWidth: 1,
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.55,
+      shadowRadius: 14
     },
-    tapHintText: { color: 'rgba(255,255,255,0.95)', fontSize: 11, fontWeight: '700' },
+    worldChipEmoji: { fontSize: 12 },
+    worldChipText: { fontFamily: fonts.sansBold, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3, flexShrink: 1 },
+    morePill: {
+      alignSelf: 'center',
+      marginTop: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingHorizontal: 18,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.14)'
+    },
+    morePillText: { fontFamily: fonts.sansMedium, fontSize: 11, fontWeight: '500', letterSpacing: 1.4, color: 'rgba(255,255,255,0.65)' },
+    peekStrip: {
+      position: 'absolute',
+      left: 14,
+      right: 14,
+      bottom: 0,
+      height: 7,
+      borderTopLeftRadius: 12,
+      borderTopRightRadius: 12,
+      backgroundColor: c.card,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderBottomWidth: 0
+    },
     stamp: {
       position: 'absolute',
       top: 28,
@@ -837,6 +885,8 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       borderRadius: 28,
       overflow: 'hidden',
       backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 12 },
       shadowOpacity: 0.5,
@@ -845,22 +895,12 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
     },
     cardEmojiWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     cardBigEmoji: { fontSize: 120, opacity: 0.55 },
-    cardOverlay: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      padding: spacing.lg,
-      paddingTop: spacing.xxl,
-      gap: 6
-    },
-    cardNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+    cardNameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 9, marginTop: 2 },
     // Card text sits on the photo's dark scrim — white in both modes.
-    cardName: { color: c.white, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
-    cardHeadline: { color: 'rgba(255,255,255,0.95)', fontSize: 15, fontWeight: '700' },
-    cardBio: { color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 20, marginTop: 2 },
-    cardLocation: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginTop: 2 },
-    cardDistance: { color: 'rgba(255,255,255,0.95)', fontWeight: '800' },
+    cardName: { fontFamily: fonts.displayBold, color: '#FFFFFF', fontSize: 34, letterSpacing: -0.8 },
+    cardHeadline: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.72)', fontSize: 15, lineHeight: 21 },
+    cardBio: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.5)', fontSize: 13, lineHeight: 19, maxWidth: 300 },
+    cardLocation: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.5)', fontSize: 12 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     stateCard: {
       flex: 1,
@@ -881,39 +921,64 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
-      gap: spacing.md,
-      paddingBottom: spacing.md
+      gap: 18,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.lg
     },
-    undoBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(251,191,36,0.15)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.5)' },
-    undoIcon: { fontSize: 22, color: c.gold, fontWeight: '800' },
-    actionBtn: {
-      width: 66,
-      height: 66,
-      borderRadius: 33,
+    undoBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.4,
-      shadowRadius: 12,
-      elevation: 6
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border
     },
-    passBtn: { backgroundColor: c.surfaceStrong, borderWidth: 1, borderColor: c.border },
-    passIcon: { fontSize: 28, color: c.textMuted, fontWeight: '700' },
-    superBtn: { width: 56, height: 56, borderRadius: 28 },
-    superIcon: { fontSize: 26, color: c.white, fontWeight: '900' },
+    passBtn: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surfaceStrong,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    superBtn: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: '#F59E0B',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.32,
+      shadowRadius: 22
+    },
+    likeBtn: {
+      width: 68,
+      height: 68,
+      borderRadius: 34,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.4,
+      shadowRadius: 22
+    },
     boostedTag: {
       position: 'absolute',
       top: 16,
       left: 16,
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: 'rgba(139,92,246,0.9)',
+      gap: 4,
+      backgroundColor: 'rgba(255,255,255,0.08)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.14)',
       borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 6
+      paddingHorizontal: 11,
+      paddingVertical: 5
     },
-    boostedTagText: { color: c.white, fontWeight: '900', fontSize: 12 },
-    likeBtn: {},
-    likeIcon: { fontSize: 30, color: c.white }
+    boostedTagText: { fontFamily: fonts.sansMedium, color: 'rgba(255,255,255,0.85)', fontWeight: '600', fontSize: 11 }
   });

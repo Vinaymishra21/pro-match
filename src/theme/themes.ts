@@ -15,6 +15,8 @@
 // screens that haven't been converted yet; do not delete them until every
 // screen reads from useTheme() instead.
 
+import { Platform } from 'react-native';
+
 export type ThemeColors = {
   // Backgrounds
   /** Base screen background (alias of `background`). */
@@ -167,8 +169,11 @@ export const lightTheme: ThemeColors = {
 
   white: '#FFFFFF',
 
-  // Ambient — soft blush/lilac orbs, gentle ink shadow instead of glow
+  // Ambient — soft blush/lilac orbs, gentle ink shadow instead of glow.
   orbTop: 'rgba(232,65,90,0.09)',
   orbBottom: 'rgba(180,60,200,0.06)',
-  shadow: '#2A1F35'
+  // iOS applies this at shadowOpacity ~0.06 (a subtle premium shadow). Android's
+  // `elevation` ignores shadowOpacity and renders the color hard, so the dark ink
+  // becomes an ugly halo on cream — use a soft light tone there instead.
+  shadow: Platform.OS === 'android' ? '#C0B4CC' : '#2A1F35'
 };

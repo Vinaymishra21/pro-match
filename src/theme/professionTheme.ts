@@ -157,3 +157,21 @@ export function professionTheme(profession?: string | null): ProfessionTheme {
 export function professionEmoji(profession?: string | null): string {
   return professionTheme(profession).emoji;
 }
+
+// Blend a hex colour toward white so a world's accent stays legible as text on a
+// dark scrim (some worlds — Lawyer, Public Service — have dark gradient stops).
+export function lighten(hex: string, amount = 0.55, alpha = 1): string {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? h.split('').map((ch) => ch + ch).join('') : h;
+  const n = parseInt(full, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const mix = (ch: number) => Math.round(ch + (255 - ch) * amount);
+  return alpha >= 1 ? `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})` : `rgba(${mix(r)}, ${mix(g)}, ${mix(b)}, ${alpha})`;
+}
+
+// A bright, readable PRISM colour for a profession's chip TEXT on dark surfaces.
+export function worldTextColor(profession?: string | null): string {
+  return lighten(professionTheme(profession).gradient[0], 0.55);
+}

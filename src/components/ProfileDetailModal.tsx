@@ -1,427 +1,406 @@
 import React from 'react';
-import {
-  Dimensions,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from 'react-native';
+import { Dimensions, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
-import { ProfessionBadge } from './ProfessionBadge';
 import { VerifiedTick } from './VerifiedTick';
-import { professionTheme } from '../theme/professionTheme';
+import { CloseIcon, HeartIcon, StarIcon } from './icons';
+import { lighten, professionTheme } from '../theme/professionTheme';
 import { useTheme, useThemedStyles, type ThemeMode } from '../theme/ThemeProvider';
 import type { ThemeColors } from '../theme/themes';
-import { radius, spacing } from '../theme/spacing';
-import { typography } from '../theme/typography';
+import { spacing } from '../theme/spacing';
+import { fonts } from '../theme/typography';
 import type { DiscoverProfile } from '../types';
 
-const { width, height } = Dimensions.get('window');
+const { height } = Dimensions.get('window');
 const SHEET_HEIGHT = height * 0.9;
 
-// Premium DARK bottom-sheet profile detail. Opened by tapping a Discover card.
-// Dark base + the tapped person's PRISM profession gradient as the accent.
+// Premium profile detail bottom-sheet, opened by tapping a Discover card.
+// Photo fades into the sheet base; content is PRISM-tinted to the profession;
+// a clean top-right ✕ + grab handle dismiss it (never mixed into the actions),
+// and the sticky bar offers Pass · Super Like · Like.
 export function ProfileDetailModal({
   profile,
   visible,
   onClose,
   onLike,
-  onPass
+  onPass,
+  onSuperLike
 }: {
   profile: DiscoverProfile | null;
   visible: boolean;
   onClose: () => void;
   onLike: () => void;
   onPass: () => void;
+  onSuperLike?: () => void;
 }) {
   const { colors, mode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   if (!profile) return null;
+
   const theme = professionTheme(profile.profession);
-  const accent = theme.accent;
+  const wc = theme.gradient[0]; // "world colour" for chips/accents (readable stop)
+  const sheetBg = mode === 'dark' ? '#1C1528' : '#FAF6F0';
   const photos = (profile.photos || []).filter(Boolean);
   const interests = profile.interests || [];
   const languages = profile.languages || [];
   const prompts = (profile.customPrompts || []).filter((p) => p?.answer);
 
   const lifestyle = [
-    profile.drinking ? { icon: '🍷', label: 'Drinking', value: profile.drinking } : null,
-    profile.smoking ? { icon: '🚬', label: 'Smoking', value: profile.smoking } : null,
+    profile.drinking ? { icon: '🍷', label: 'Drinks', value: profile.drinking } : null,
+    profile.smoking ? { icon: '🚬', label: 'Smokes', value: profile.smoking } : null,
     profile.workout ? { icon: '💪', label: 'Workout', value: profile.workout } : null,
     profile.pets ? { icon: '🐾', label: 'Pets', value: profile.pets } : null
   ].filter(Boolean) as { icon: string; label: string; value: string }[];
 
   const vitals = [
-    profile.gender ? { icon: '🧑', label: 'Gender', value: profile.gender } : null,
-    profile.height ? { icon: '📏', label: 'Height', value: profile.height } : null,
-    profile.religion ? { icon: '🕊️', label: 'Religion', value: profile.religion } : null,
-    profile.lookingFor ? { icon: '❤️', label: 'Looking for', value: profile.lookingFor } : null,
-    languages.length ? { icon: '🗣️', label: 'Languages', value: languages.join(', ') } : null
-  ].filter(Boolean) as { icon: string; label: string; value: string }[];
+    profile.gender ? { label: 'Gender', value: profile.gender } : null,
+    profile.height ? { label: 'Height', value: profile.height } : null,
+    profile.religion ? { label: 'Religion', value: profile.religion } : null,
+    profile.lookingFor ? { label: 'Looking for', value: profile.lookingFor } : null,
+    languages.length ? { label: 'Languages', value: languages.join(' · ') } : null
+  ].filter(Boolean) as { label: string; value: string }[];
 
-  function act(fn: () => void) {
+  const work = [
+    profile.jobTitle ? { label: 'Role', value: profile.jobTitle } : null,
+    profile.company ? { label: 'Company', value: profile.company } : null,
+    profile.education ? { label: 'Education', value: profile.education } : null
+  ].filter(Boolean) as { label: string; value: string }[];
+
+  // Close first, then run the swipe action so the card animates behind us.
+  const act = (fn: () => void) => {
     onClose();
     fn();
-  }
+  };
+
+  const Underline = () => (
+    <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.underline} />
+  );
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      {/* Dimmed backdrop — tap to close; Discover shows through at the top. */}
       <Pressable style={styles.backdrop} onPress={onClose} />
 
-      <View style={styles.sheet}>
-        {/* themed gradient base + profession-tinted glow */}
-        <LinearGradient colors={colors.bgGradient} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-
-        {/* Grab handle (contrasting pill) */}
+      <View style={[styles.sheet, { backgroundColor: sheetBg }]}>
         <View style={styles.handle} />
+        <Pressable style={styles.closeBtn} onPress={onClose} hitSlop={10}>
+          <CloseIcon size={12} color={mode === 'dark' ? 'rgba(255,255,255,0.85)' : 'rgba(35,26,47,0.8)'} width={1.6} />
+        </Pressable>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll} style={styles.sheetInner}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
           {/* Hero */}
           <View style={styles.hero}>
             {photos[0] ? (
-              <Image source={{ uri: photos[0] }} style={styles.heroImg} resizeMode="cover" />
+              <Image source={{ uri: photos[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" />
             ) : (
-              <LinearGradient colors={theme.gradient} style={styles.heroImg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                <Text style={styles.heroEmoji}>{theme.emoji}</Text>
+              <LinearGradient colors={theme.gradient} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+                <View style={styles.heroEmojiWrap}><Text style={styles.heroEmoji}>{theme.emoji}</Text></View>
               </LinearGradient>
             )}
-
-            {photos.length > 1 ? (
-              <BlurView intensity={30} tint="dark" style={styles.countPill}>
-                <Text style={styles.countText}>📷 {photos.length}</Text>
-              </BlurView>
-            ) : null}
-
             <LinearGradient
-              // The photo must fade INTO the sheet base: night ink in dark,
-              // cream (#FAF6F0) in light — the overlay text flips with it.
-              colors={
-                mode === 'dark'
-                  ? ['transparent', 'rgba(14,11,20,0.5)', 'rgba(14,11,20,0.98)']
-                  : ['transparent', 'rgba(250,246,240,0.5)', 'rgba(250,246,240,0.98)']
-              }
-              style={styles.heroOverlay}
-            >
-              <ProfessionBadge profession={profile.profession} verified={profile.professionVerified} />
+              colors={['transparent', mode === 'dark' ? 'rgba(28,21,40,0.1)' : 'rgba(30,20,35,0.1)', mode === 'dark' ? 'rgba(28,21,40,0.86)' : 'rgba(30,20,35,0.6)', sheetBg]}
+              locations={[0, 0.4, 0.78, 1]}
+              style={styles.heroFade}
+            />
+            <View style={styles.heroInfo}>
+              <View style={[styles.chip, { backgroundColor: wc + '2e', borderColor: lighten(wc, 0.3, 0.7), shadowColor: wc }]}>
+                <Text style={styles.chipEmoji}>{theme.emoji}</Text>
+                <Text style={[styles.chipText, { color: lighten(wc, 0.55) }]} numberOfLines={1}>{profile.profession}</Text>
+              </View>
               <View style={styles.nameRow}>
-                <Text style={styles.name}>
-                  {profile.name}
-                  {profile.age ? `, ${profile.age}` : ''}
-                </Text>
-                {profile.professionVerified ? <VerifiedTick size={22} /> : null}
+                <Text style={styles.name}>{profile.name}{profile.age ? `, ${profile.age}` : ''}</Text>
+                {profile.professionVerified ? <VerifiedTick size={20} /> : null}
               </View>
               {profile.headline ? <Text style={styles.headline}>{profile.headline}</Text> : null}
-              {profile.location ? <Text style={styles.location}>📍 {profile.location}</Text> : null}
-            </LinearGradient>
+              <View style={styles.locRow}>
+                {profile.location ? <Text style={styles.loc}>📍 {profile.location}</Text> : <View />}
+                {photos.length > 1 ? (
+                  <View style={styles.countPill}><Text style={styles.countText}>📷 {photos.length}</Text></View>
+                ) : null}
+              </View>
+            </View>
           </View>
 
+          {/* Sections */}
           <View style={styles.body}>
-            {/* About */}
             {profile.bio ? (
-              <Section title="About" accent={accent}>
-                <Text style={styles.bodyText}>{profile.bio}</Text>
-              </Section>
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>About</Text>
+                <Underline />
+                <Text style={styles.about}>{profile.bio}</Text>
+              </View>
             ) : null}
 
-            {/* Lead prompt — personality hook */}
-            {prompts[0] ? <PromptCard prompt={prompts[0]} accent={accent} /> : null}
-
-            {/* Work & education */}
-            {profile.jobTitle || profile.company || profile.education ? (
-              <Section title="Work & Education" accent={accent}>
-                <Card>
-                  {profile.jobTitle ? <Row icon="💼" label="Role" value={profile.jobTitle} /> : null}
-                  {profile.company ? <Row icon="🏢" label="Company" value={profile.company} /> : null}
-                  {profile.education ? <Row icon="🎓" label="Education" value={profile.education} /> : null}
-                </Card>
-              </Section>
-            ) : null}
-
-            {/* Vitals */}
             {vitals.length ? (
-              <Section title="Details" accent={accent}>
-                <Card>
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Vitals</Text>
+                <Underline />
+                <View style={styles.rows}>
                   {vitals.map((v) => (
-                    <Row key={v.label} icon={v.icon} label={v.label} value={v.value} />
-                  ))}
-                </Card>
-              </Section>
-            ) : null}
-
-            {/* Interests */}
-            {interests.length ? (
-              <Section title="Interests" accent={accent}>
-                <View style={styles.chipWrap}>
-                  {interests.map((it) => (
-                    <View key={it} style={[styles.chip, { borderColor: accent + '66', backgroundColor: accent + '1f' }]}>
-                      {/* The accent wash is translucent over the theme bg, so the
-                          label follows the theme (white was dark-only). */}
-                      <Text style={[styles.chipText, { color: mode === 'dark' ? '#fff' : colors.text }]}>{it}</Text>
+                    <View key={v.label} style={styles.row}>
+                      <Text style={styles.rowLabel}>{v.label}</Text>
+                      <Text style={styles.rowValue} numberOfLines={1}>{v.value}</Text>
                     </View>
                   ))}
                 </View>
-              </Section>
+              </View>
             ) : null}
 
-            {/* Lifestyle */}
-            {lifestyle.length ? (
-              <Section title="Lifestyle" accent={accent}>
-                <Card>
-                  {lifestyle.map((l) => (
-                    <Row key={l.label} icon={l.icon} label={l.label} value={l.value} />
+            {work.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Work & Education</Text>
+                <Underline />
+                <View style={styles.rows}>
+                  {work.map((v) => (
+                    <View key={v.label} style={styles.row}>
+                      <Text style={styles.rowLabel}>{v.label}</Text>
+                      <Text style={styles.rowValue} numberOfLines={1}>{v.value}</Text>
+                    </View>
                   ))}
-                </Card>
-              </Section>
+                </View>
+              </View>
             ) : null}
 
-            {/* Remaining prompts */}
-            {prompts.slice(1).map((p, i) => (
-              <PromptCard key={`${p.prompt}-${i}`} prompt={p} accent={accent} />
-            ))}
+            {lifestyle.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Lifestyle</Text>
+                <Underline />
+                <View style={styles.tileGrid}>
+                  {lifestyle.map((l) => (
+                    <View key={l.label} style={styles.tile}>
+                      <Text style={styles.tileEmoji}>{l.icon}</Text>
+                      <Text style={styles.tileValue} numberOfLines={1}>{l.value}</Text>
+                      <Text style={styles.tileLabel}>{l.label}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
-            {/* Extra photos */}
+            {interests.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Interests</Text>
+                <Underline />
+                <View style={styles.chipWrap}>
+                  {interests.map((it, i) => {
+                    const tinted = i % 3 === 0;
+                    return (
+                      <View
+                        key={it}
+                        style={[styles.interest, tinted ? { backgroundColor: wc + '24', borderColor: wc + '80' } : null]}
+                      >
+                        <Text style={[styles.interestText, tinted ? { color: wc } : null]}>{it}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {prompts.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Prompts</Text>
+                <Underline />
+                <View style={{ gap: 12 }}>
+                  {prompts.map((p, i) => (
+                    <View key={`${p.prompt}-${i}`} style={styles.promptCard}>
+                      <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.promptBar} />
+                      <Text style={styles.promptQ}>{p.prompt}</Text>
+                      <Text style={styles.promptA}>{p.answer}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {photos.length > 1 ? (
-              <Section title="More photos" accent={accent}>
-                {photos.slice(1).map((ph, i) => (
-                  <Image key={i} source={{ uri: ph }} style={styles.galleryImg} resizeMode="cover" />
-                ))}
-              </Section>
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>More photos</Text>
+                <Underline />
+                <View style={{ gap: 10 }}>
+                  {photos.slice(1).map((ph, i) => (
+                    <Image key={i} source={{ uri: ph }} style={styles.galleryImg} resizeMode="cover" />
+                  ))}
+                </View>
+              </View>
             ) : null}
-
-            <View style={{ height: 130 }} />
           </View>
         </ScrollView>
 
-        {/* Sticky action bar — blur tint follows the theme */}
-        <BlurView intensity={30} tint={mode === 'dark' ? 'dark' : 'light'} style={styles.actions}>
-          <Pressable style={[styles.actionBtn, styles.passBtn]} onPress={() => act(onPass)}>
-            <Text style={styles.passIcon}>✕</Text>
+        {/* Sticky action bar — fades content beneath it, then Pass · Super · Like */}
+        <LinearGradient colors={['transparent', sheetBg]} style={styles.actionFade} pointerEvents="none" />
+        <View style={styles.actionsRow}>
+          <Pressable style={styles.passBtn} onPress={() => act(onPass)}>
+            <CloseIcon size={17} color={mode === 'dark' ? 'rgba(255,255,255,0.85)' : 'rgba(35,26,47,0.8)'} />
           </Pressable>
-          <Pressable style={styles.closeMid} onPress={onClose}>
-            <Text style={styles.closeMidText}>Close</Text>
-          </Pressable>
+          {onSuperLike ? (
+            <Pressable onPress={() => act(onSuperLike)}>
+              <LinearGradient colors={colors.goldGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.superBtn}>
+                <StarIcon size={20} color="#fff" />
+              </LinearGradient>
+            </Pressable>
+          ) : null}
           <Pressable onPress={() => act(onLike)}>
-            <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.actionBtn, styles.likeBtn]}>
-              <Text style={styles.likeIcon}>♥</Text>
+            <LinearGradient colors={theme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.likeBtn, { shadowColor: wc }]}>
+              <HeartIcon size={26} color="#fff" />
             </LinearGradient>
           </Pressable>
-        </BlurView>
+        </View>
       </View>
     </Modal>
   );
 }
 
-function Section({ title, accent, children }: { title: string; accent: string; children: React.ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <LinearGradient
-          colors={[accent, accent + '55']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.sectionTick}
-        />
-        <Text style={styles.sectionTitle}>{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function Card({ children }: { children: React.ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return <View style={styles.glassCard}>{children}</View>;
-}
-
-function Row({ icon, label, value }: { icon: string; label: string; value: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowIcon}>{icon}</Text>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue} numberOfLines={2}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function PromptCard({ prompt, accent }: { prompt: { prompt: string; answer: string }; accent: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.promptCard}>
-      <LinearGradient colors={[accent, accent + '44']} style={styles.promptBar} />
-      <View style={styles.promptInner}>
-        <Text style={styles.promptQ}>{prompt.prompt}</Text>
-        <Text style={styles.promptA}>“{prompt.answer}”</Text>
-      </View>
-    </View>
-  );
-}
-
 const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)' },
+    backdrop: { ...StyleSheet.absoluteFill, backgroundColor: mode === 'dark' ? 'rgba(8,6,17,0.6)' : 'rgba(35,26,47,0.3)' },
     sheet: {
       position: 'absolute',
       left: 0,
       right: 0,
       bottom: 0,
       height: SHEET_HEIGHT,
-      borderTopLeftRadius: 30,
-      borderTopRightRadius: 30,
-      overflow: 'hidden',
-      backgroundColor: c.bg,
-      shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: -8 },
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      elevation: 18
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      overflow: 'hidden'
     },
-    // Handle sits ON the hero photo — keep the white pill in both modes.
     handle: {
+      position: 'absolute',
+      top: 10,
       alignSelf: 'center',
       width: 44,
       height: 5,
-      borderRadius: 3,
-      backgroundColor: 'rgba(255,255,255,0.35)',
-      marginTop: spacing.sm,
+      borderRadius: 999,
+      backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.4)' : 'rgba(35,26,47,0.35)',
+      zIndex: 6
+    },
+    closeBtn: {
       position: 'absolute',
-      top: 0,
-      zIndex: 10
+      top: 16,
+      right: 16,
+      width: 34,
+      height: 34,
+      borderRadius: 999,
+      backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.09)' : 'rgba(35,26,47,0.06)',
+      borderWidth: 1,
+      borderColor: mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(35,26,47,0.14)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 6
     },
-    sheetInner: { flex: 1 },
-    scroll: { paddingBottom: spacing.lg },
-    hero: {
-      width,
-      height: width * 1.12,
-      backgroundColor: c.card,
-      borderTopLeftRadius: 30,
-      borderTopRightRadius: 30,
-      overflow: 'hidden'
+    hero: { height: 440 },
+    heroEmojiWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    heroEmoji: { fontSize: 110, opacity: 0.55 },
+    heroFade: { position: 'absolute', left: 0, right: 0, bottom: -1, height: '64%' },
+    heroInfo: { position: 'absolute', left: 0, right: 0, bottom: 6, paddingHorizontal: 22, gap: 8 },
+    chip: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 13,
+      paddingVertical: 5,
+      borderRadius: 999,
+      borderWidth: 1,
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.5,
+      shadowRadius: 14
     },
-    heroImg: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
-    heroEmoji: { fontSize: 130, opacity: 0.6 },
+    chipEmoji: { fontSize: 12 },
+    chipText: { fontFamily: fonts.sansBold, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3 },
+    nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
+    name: { fontFamily: fonts.displayBold, fontSize: 36, color: '#FFFFFF', letterSpacing: -1, textShadowColor: 'rgba(20,12,28,0.4)', textShadowRadius: 12 },
+    headline: { fontFamily: fonts.sans, fontSize: 15, color: 'rgba(255,255,255,0.82)', lineHeight: 21, textShadowColor: 'rgba(20,12,28,0.4)', textShadowRadius: 8 },
+    locRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    loc: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(255,255,255,0.75)', textShadowColor: 'rgba(20,12,28,0.4)', textShadowRadius: 8 },
     countPill: {
-      position: 'absolute',
-      top: spacing.lg,
-      right: spacing.lg,
-      borderRadius: radius.pill,
-      overflow: 'hidden',
-      paddingHorizontal: 12,
-      paddingVertical: 6
-    },
-    // On the dark-tinted blur over the photo — white in both modes.
-    countText: { color: c.white, fontSize: 12, fontWeight: '800' },
-    heroOverlay: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      padding: spacing.lg,
-      paddingTop: spacing.xxl + spacing.lg,
-      gap: 6
-    },
-    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-    // Hero text sits on the mode-matched fade (night ink / cream), so it flips
-    // with the theme: white tiers in dark, ink tiers in light.
-    name: { color: mode === 'dark' ? c.white : c.text, fontSize: 32, fontWeight: '900', letterSpacing: -0.6 },
-    headline: { color: mode === 'dark' ? 'rgba(255,255,255,0.92)' : c.textDim, fontSize: 15, fontWeight: '700' },
-    location: { color: mode === 'dark' ? 'rgba(255,255,255,0.7)' : c.textMuted, fontSize: 13, fontWeight: '600', marginTop: 2 },
-    body: { padding: spacing.lg, paddingTop: spacing.xl },
-    section: { marginBottom: spacing.xl },
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm },
-    sectionTick: { width: 18, height: 4, borderRadius: 2 },
-    sectionTitle: {
-      ...typography.caption,
-      color: c.textMuted,
-      fontWeight: '800',
-      textTransform: 'uppercase',
-      letterSpacing: 1,
-      fontSize: 11
-    },
-    bodyText: { ...typography.body, color: c.textDim, lineHeight: 23, fontWeight: '500' },
-    glassCard: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.lg,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs
-    },
-    row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9 },
-    rowIcon: { fontSize: 16, width: 28 },
-    rowLabel: { ...typography.caption, color: c.textMuted, fontWeight: '700', width: 100, fontSize: 13 },
-    rowValue: { ...typography.body, color: c.text, fontWeight: '700', flex: 1, fontSize: 14 },
-    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-    chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
-    chipText: { ...typography.caption, fontWeight: '700', fontSize: 13 },
-    promptCard: {
       flexDirection: 'row',
-      backgroundColor: c.card,
+      alignItems: 'center',
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: 'rgba(255,255,255,0.14)',
       borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radius.xl,
-      marginBottom: spacing.md,
-      overflow: 'hidden'
+      borderColor: 'rgba(255,255,255,0.28)'
     },
-    promptBar: { width: 5 },
-    promptInner: { flex: 1, padding: spacing.md },
-    promptQ: { ...typography.caption, color: c.textMuted, fontWeight: '800', marginBottom: 6, fontSize: 12 },
-    promptA: { ...typography.subtitle, color: c.text, fontWeight: '700', lineHeight: 26 },
-    galleryImg: {
-      width: '100%',
-      height: width * 1.05,
-      borderRadius: radius.xl,
-      marginBottom: spacing.sm,
-      backgroundColor: c.card
-    },
-    // The blur wash must match the sheet base: night ink in dark, cream in light.
-    actions: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: spacing.lg,
-      paddingVertical: spacing.md,
-      paddingBottom: spacing.xl,
-      borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: mode === 'dark' ? 'rgba(14,11,20,0.85)' : 'rgba(250,246,240,0.85)'
-    },
-    actionBtn: {
-      width: 62,
-      height: 62,
-      borderRadius: 31,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.4,
-      shadowRadius: 12,
-      elevation: 6
-    },
-    passBtn: { backgroundColor: c.surfaceStrong, borderWidth: 1, borderColor: c.borderStrong },
-    passIcon: { fontSize: 24, color: c.textDim, fontWeight: '700' },
-    likeBtn: {},
-    // White on the profession gradient — correct in both modes.
-    likeIcon: { fontSize: 28, color: c.white },
-    closeMid: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: 11,
-      borderRadius: radius.pill,
+    countText: { fontFamily: fonts.sansMedium, fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.9)' },
+    body: { paddingHorizontal: 22, paddingTop: 26, gap: 30 },
+    section: { gap: 12 },
+    sectionLabel: { fontFamily: fonts.sansBold, fontSize: 11, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase', color: c.textMuted },
+    underline: { width: 28, height: 2, borderRadius: 2, marginTop: -6 },
+    about: { fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 22, color: c.textMuted },
+    rows: { gap: 11 },
+    row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+    rowLabel: { fontFamily: fonts.sans, fontSize: 13.5, color: c.textMuted },
+    rowValue: { fontFamily: fonts.sansMedium, fontSize: 13.5, color: c.text, flexShrink: 1, textAlign: 'right' },
+    tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    tile: {
+      width: '47.8%',
+      gap: 3,
+      paddingHorizontal: 15,
+      paddingVertical: 13,
+      borderRadius: 16,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.border
     },
-    closeMidText: { ...typography.caption, color: c.textMuted, fontWeight: '800' }
+    tileEmoji: { fontSize: 16 },
+    tileValue: { fontFamily: fonts.sansMedium, fontSize: 13, fontWeight: '600', color: c.text },
+    tileLabel: { fontFamily: fonts.sans, fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', color: c.textMuted },
+    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    interest: {
+      paddingHorizontal: 13,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    interestText: { fontFamily: fonts.sansMedium, fontSize: 12.5, color: c.textMuted },
+    promptCard: {
+      position: 'relative',
+      paddingVertical: 20,
+      paddingLeft: 22,
+      paddingRight: 22,
+      borderRadius: 20,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      overflow: 'hidden'
+    },
+    promptBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+    promptQ: { fontFamily: fonts.sansBold, fontSize: 11.5, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: c.textMuted, marginBottom: 10 },
+    promptA: { fontFamily: fonts.display, fontSize: 22, color: c.text, lineHeight: 30, letterSpacing: -0.3 },
+    galleryImg: { width: '100%', height: 260, borderRadius: 18, backgroundColor: c.surface },
+    actionFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 128 },
+    actionsRow: { position: 'absolute', left: 0, right: 0, bottom: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
+    passBtn: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surfaceStrong,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    superBtn: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: '#F59E0B',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.32,
+      shadowRadius: 22
+    },
+    likeBtn: {
+      width: 68,
+      height: 68,
+      borderRadius: 34,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.4,
+      shadowRadius: 24
+    }
   });
