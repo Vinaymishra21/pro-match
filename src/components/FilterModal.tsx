@@ -11,11 +11,13 @@ import {
   Text,
   View
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
-import { useThemedStyles, type ThemeMode } from '../theme/ThemeProvider';
+import { GradientButton } from './GradientButton';
+import { useTheme, useThemedStyles, type ThemeMode } from '../theme/ThemeProvider';
 import type { ThemeColors } from '../theme/themes';
 import { spacing } from '../theme/spacing';
-import { typography } from '../theme/typography';
+import { fonts } from '../theme/typography';
 
 import {
   genderOptions,
@@ -101,7 +103,6 @@ function AnimatedChip({ label, selected, onPress }) {
         onPressOut={handlePressOut}
         style={[styles.chip, selected ? styles.chipSelected : null]}
       >
-        {selected ? <View style={styles.chipDot} /> : null}
         <Text style={[styles.chipLabel, selected ? styles.chipLabelSelected : null]}>{label}</Text>
       </Pressable>
     </Animated.View>
@@ -110,6 +111,18 @@ function AnimatedChip({ label, selected, onPress }) {
 
 function RangeStepper({ range, onChange, bound, step = 1, unit = '', minLabel, maxLabel }) {
   const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
+  const Step = ({ index, delta }) => (
+    <Pressable
+      style={styles.stepperBtn}
+      onPress={() => adjust(index, delta)}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={`${delta < 0 ? 'Decrease' : 'Increase'} ${index === 0 ? minLabel : maxLabel}`}
+    >
+      <Feather name={delta < 0 ? 'minus' : 'plus'} size={16} color={colors.text} />
+    </Pressable>
+  );
   const [min, max] = range;
 
   function adjust(index, delta) {
@@ -123,32 +136,24 @@ function RangeStepper({ range, onChange, bound, step = 1, unit = '', minLabel, m
     <View>
       <View style={styles.ageDisplay}>
         <Text style={styles.ageValue}>{min}{unit}</Text>
-        <Text style={styles.ageDash}>-</Text>
+        <Text style={styles.ageDash}>–</Text>
         <Text style={styles.ageValue}>{max}{unit}</Text>
       </View>
       <View style={styles.ageControls}>
         <View style={styles.ageControl}>
           <Text style={styles.ageControlLabel}>{minLabel}</Text>
           <View style={styles.stepperRow}>
-            <Pressable style={styles.stepperBtn} onPress={() => adjust(0, -step)}>
-              <Text style={styles.stepperText}>-</Text>
-            </Pressable>
+            <Step index={0} delta={-step} />
             <Text style={styles.stepperValue}>{min}</Text>
-            <Pressable style={styles.stepperBtn} onPress={() => adjust(0, step)}>
-              <Text style={styles.stepperText}>+</Text>
-            </Pressable>
+            <Step index={0} delta={step} />
           </View>
         </View>
         <View style={styles.ageControl}>
           <Text style={styles.ageControlLabel}>{maxLabel}</Text>
           <View style={styles.stepperRow}>
-            <Pressable style={styles.stepperBtn} onPress={() => adjust(1, -step)}>
-              <Text style={styles.stepperText}>-</Text>
-            </Pressable>
+            <Step index={1} delta={-step} />
             <Text style={styles.stepperValue}>{max}</Text>
-            <Pressable style={styles.stepperBtn} onPress={() => adjust(1, step)}>
-              <Text style={styles.stepperText}>+</Text>
-            </Pressable>
+            <Step index={1} delta={step} />
           </View>
         </View>
       </View>
@@ -225,7 +230,12 @@ function DistanceSlider({ value, onChange }) {
 function ToggleRow({ label, description, value, onToggle, disabled = false, disabledHint }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable style={styles.toggleRow} onPress={onToggle}>
+    <Pressable
+      style={styles.toggleRow}
+      onPress={onToggle}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: Boolean(value), disabled }}
+    >
       <View style={styles.toggleTextWrap}>
         <Text style={[styles.toggleLabel, disabled ? styles.toggleMuted : null]}>{label}</Text>
         {description ? (
@@ -303,11 +313,11 @@ export function FilterModal({ visible, onClose, filters: externalFilters, onAppl
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.modal}>
         <View style={styles.modalHeader}>
-          <Pressable onPress={onClose} hitSlop={12}>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
             <Text style={styles.closeText}>Cancel</Text>
           </Pressable>
           <Text style={styles.modalTitle}>Filters</Text>
-          <Pressable onPress={handleReset} hitSlop={12}>
+          <Pressable onPress={handleReset} hitSlop={12} accessibilityRole="button">
             <Text style={styles.resetText}>Reset</Text>
           </Pressable>
         </View>
@@ -319,7 +329,7 @@ export function FilterModal({ visible, onClose, filters: externalFilters, onAppl
           {/* Profession is the app's USP — chosen via the deck selector on
               Discover (with weekly limits / Pro), not a free multi-select here. */}
           <View style={styles.uspNote}>
-            <Text style={styles.uspNoteIcon}>✦</Text>
+            <Feather name="compass" size={16} color={styles.uspNoteIcon.color} style={styles.uspNoteIcon} />
             <Text style={styles.uspNoteText}>
               You're matching within your profession. Explore other professions from the deck
               selector on Discover.
@@ -423,12 +433,7 @@ export function FilterModal({ visible, onClose, filters: externalFilters, onAppl
         </ScrollView>
 
         <View style={styles.applyBar}>
-          <Pressable
-            style={({ pressed }) => [styles.applyButton, pressed ? styles.applyButtonPressed : null]}
-            onPress={handleApply}
-          >
-            <Text style={styles.applyText}>Apply Filters</Text>
-          </Pressable>
+          <GradientButton title="Apply filters" onPress={handleApply} />
         </View>
       </View>
     </Modal>
@@ -441,10 +446,7 @@ const SLIDER_THUMB = 26;
 
 const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
-    modal: {
-      flex: 1,
-      backgroundColor: c.background
-    },
+    modal: { flex: 1, backgroundColor: c.bg },
     modalHeader: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -452,244 +454,111 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.md,
       borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      backgroundColor: c.card
+      borderBottomColor: c.border
     },
-    closeText: {
-      ...typography.body,
-      color: c.textMuted,
-      fontWeight: '600'
-    },
-    modalTitle: {
-      ...typography.subtitle,
-      color: c.text,
-      fontWeight: '800'
-    },
-    resetText: {
-      ...typography.body,
-      color: c.primary,
-      fontWeight: '700'
-    },
-    scrollContent: {
-      padding: spacing.lg
-    },
-    sectionHeader: {
-      marginBottom: spacing.sm
-    },
-    sectionTitle: {
-      ...typography.body,
-      color: c.text,
-      fontWeight: '700',
-      fontSize: 16
-    },
-    sectionSub: {
-      ...typography.caption,
-      color: c.textMuted,
-      marginTop: 2
-    },
+    closeText: { fontFamily: fonts.sansMedium, fontSize: 15, color: c.textMuted },
+    modalTitle: { fontFamily: fonts.displayBold, fontSize: 24, lineHeight: 30, letterSpacing: -0.4, color: c.text },
+    resetText: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: c.brandText },
+    scrollContent: { padding: spacing.lg },
+    sectionHeader: { marginBottom: spacing.md },
+    sectionTitle: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: c.gold },
+    sectionSub: { fontFamily: fonts.sans, fontSize: 13.5, color: c.textMuted, marginTop: 4 },
     uspNote: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.sm,
-      backgroundColor: 'rgba(232,65,90,0.12)',
-      borderRadius: 14,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      borderRadius: 20,
       padding: spacing.md
     },
-    uspNoteIcon: {
-      color: c.primary,
-      fontSize: 16,
-      fontWeight: '900',
-      marginTop: 1
-    },
-    uspNoteText: {
-      ...typography.caption,
-      color: c.text,
-      flex: 1,
-      lineHeight: 18
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs
-    },
+    uspNoteIcon: { color: c.gold, marginTop: 1 },
+    uspNoteText: { fontFamily: fonts.sans, fontSize: 14, lineHeight: 21, color: c.textDim, flex: 1 },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
-      borderWidth: 1.5,
+      borderWidth: 1,
       borderColor: c.border,
       borderRadius: 999,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      backgroundColor: c.surface
+      paddingHorizontal: 15,
+      minHeight: 40
     },
-    // brandSoft === the old 'rgba(232,65,90,0.15)' in dark.
-    chipSelected: {
-      borderColor: c.primary,
-      backgroundColor: c.brandSoft
-    },
-    chipDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: c.primary,
-      marginRight: 6
-    },
-    chipLabel: {
-      ...typography.caption,
-      color: c.textMuted,
-      fontWeight: '600'
-    },
-    chipLabelSelected: {
-      color: c.primary,
-      fontWeight: '700'
-    },
-    divider: {
-      height: 1,
-      backgroundColor: c.border,
-      marginVertical: spacing.lg
-    },
-    ageDisplay: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.md
-    },
-    ageValue: {
-      fontSize: 28,
-      fontWeight: '800',
-      color: c.text
-    },
-    ageDash: {
-      fontSize: 24,
-      color: c.textMuted,
-      marginHorizontal: spacing.sm
-    },
-    ageControls: {
-      flexDirection: 'row',
-      gap: spacing.md
-    },
+    chipSelected: { borderColor: c.ink, backgroundColor: c.ink },
+    chipLabel: { fontFamily: fonts.sansMedium, fontSize: 13.5, color: c.textDim },
+    chipLabelSelected: { fontFamily: fonts.sansSemiBold, color: c.onInk },
+    divider: { height: 1, backgroundColor: c.border, marginVertical: spacing.xl },
+    ageDisplay: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', marginBottom: spacing.md },
+    ageValue: { fontFamily: fonts.display, fontSize: 30, lineHeight: 38, letterSpacing: -0.5, color: c.text },
+    ageDash: { fontFamily: fonts.display, fontSize: 24, color: c.textFaint, marginHorizontal: spacing.sm },
+    ageControls: { flexDirection: 'row', gap: spacing.sm },
     ageControl: {
       flex: 1,
-      backgroundColor: c.surface,
-      borderRadius: 14,
+      backgroundColor: c.card,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
-      padding: spacing.sm,
+      paddingVertical: spacing.sm,
       alignItems: 'center'
     },
-    ageControlLabel: {
-      ...typography.caption,
-      color: c.textMuted,
-      fontWeight: '600',
-      marginBottom: spacing.xs
-    },
-    stepperRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md
-    },
+    ageControlLabel: { fontFamily: fonts.sansMedium, fontSize: 12, color: c.textMuted, marginBottom: spacing.xs },
+    stepperRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     stepperBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: c.inputBg,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.borderStrong,
       justifyContent: 'center',
       alignItems: 'center'
     },
-    stepperText: {
-      fontSize: 20,
-      fontWeight: '700',
-      color: c.text
-    },
-    stepperValue: {
-      fontSize: 18,
-      fontWeight: '700',
-      color: c.text,
-      minWidth: 28,
-      textAlign: 'center'
-    },
-    // Fixed height equal to the thumb: the 6px track centers vertically via
+    stepperValue: { fontFamily: fonts.sansSemiBold, fontSize: 17, color: c.text, minWidth: 30, textAlign: 'center' },
+    // Fixed height equal to the thumb: the track centers vertically via
     // justifyContent, and the absolutely-positioned thumb at top:0 lands dead
     // centre on it (percentage-top + negative-margin misplaces the thumb on RN).
-    sliderHitArea: {
-      height: SLIDER_THUMB,
-      justifyContent: 'center',
-      marginTop: spacing.xs
-    },
-    // The white-wash track predates the theme system; keep it byte-identical in
-    // dark, use the ink wash on cream.
-    sliderTrack: {
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : c.surfaceStrong,
-      overflow: 'hidden'
-    },
-    sliderFill: {
-      height: '100%',
-      borderRadius: 3,
-      backgroundColor: c.primary
-    },
+    sliderHitArea: { height: SLIDER_THUMB, justifyContent: 'center', marginTop: spacing.xs },
+    sliderTrack: { height: 2, borderRadius: 1, backgroundColor: c.borderStrong, overflow: 'hidden' },
+    sliderFill: { height: '100%', backgroundColor: c.ink },
     sliderThumb: {
       position: 'absolute',
       top: 0,
       width: SLIDER_THUMB,
       height: SLIDER_THUMB,
       borderRadius: SLIDER_THUMB / 2,
-      backgroundColor: c.white,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
       shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.25,
-      shadowRadius: 4,
-      elevation: 3
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: mode === 'dark' ? 0.3 : 0.08,
+      shadowRadius: 8,
+      elevation: 2
     },
-    sliderScale: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginTop: spacing.xs
-    },
-    sliderScaleText: {
-      ...typography.caption,
-      color: c.textMuted,
-      fontSize: 12,
-      fontWeight: '600'
-    },
+    sliderScale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs },
+    sliderScaleText: { fontFamily: fonts.sansMedium, fontSize: 12, color: c.textMuted },
     toggleRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      backgroundColor: c.surface,
-      borderRadius: 14,
+      backgroundColor: c.card,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
       padding: spacing.md
     },
-    toggleTextWrap: {
-      flex: 1,
-      marginRight: spacing.sm
-    },
-    toggleLabel: {
-      ...typography.body,
-      color: c.text,
-      fontWeight: '700'
-    },
-    toggleDesc: {
-      ...typography.caption,
-      color: c.textMuted,
-      marginTop: 2
-    },
+    toggleTextWrap: { flex: 1, marginRight: spacing.sm },
+    toggleLabel: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: c.text },
+    toggleDesc: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19, color: c.textMuted, marginTop: 2 },
     toggleTrack: {
       width: 50,
       height: 30,
       borderRadius: 15,
-      backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : c.surfaceStrong,
+      backgroundColor: c.surfaceStrong,
       padding: 3,
       justifyContent: 'center'
     },
-    toggleTrackOn: {
-      backgroundColor: c.primary
-    },
+    toggleTrackOn: { backgroundColor: c.ink },
     toggleThumb: {
       width: 24,
       height: 24,
@@ -697,27 +566,15 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       backgroundColor: c.white,
       shadowColor: c.shadow,
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.15,
+      shadowOpacity: 0.12,
       shadowRadius: 2,
       elevation: 2
     },
-    toggleThumbOn: {
-      alignSelf: 'flex-end'
-    },
-    // Muted state for a gated toggle row (works in both light and dark since
-    // it only dims the already-themed colors).
-    toggleMuted: {
-      opacity: 0.45
-    },
-    toggleHint: {
-      ...typography.caption,
-      color: c.textMuted,
-      marginTop: spacing.xs,
-      fontWeight: '600'
-    },
-    bottomPad: {
-      height: 100
-    },
+    toggleThumbOn: { alignSelf: 'flex-end', backgroundColor: c.onInk },
+    // Muted state for a gated toggle row.
+    toggleMuted: { opacity: 0.45 },
+    toggleHint: { fontFamily: fonts.sansMedium, fontSize: 12.5, color: c.textMuted, marginTop: spacing.xs },
+    bottomPad: { height: 120 },
     applyBar: {
       position: 'absolute',
       left: 0,
@@ -725,27 +582,8 @@ const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
       bottom: 0,
       padding: spacing.lg,
       paddingBottom: spacing.xl,
-      backgroundColor: c.card,
+      backgroundColor: c.bg,
       borderTopWidth: 1,
       borderTopColor: c.border
-    },
-    applyButton: {
-      backgroundColor: c.primary,
-      borderRadius: 14,
-      paddingVertical: spacing.md,
-      alignItems: 'center',
-      shadowColor: c.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 4
-    },
-    applyButtonPressed: {
-      opacity: 0.9
-    },
-    applyText: {
-      color: c.white,
-      fontSize: 16,
-      fontWeight: '700'
     }
   });

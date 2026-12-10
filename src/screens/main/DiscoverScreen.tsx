@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
   Dimensions,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -15,18 +14,18 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { DarkBackground } from '../../components/DarkBackground';
 import { useTopInset } from '../../hooks/useTopInset';
-import { ProfessionBadge } from '../../components/ProfessionBadge';
-import { VerifiedTick } from '../../components/VerifiedTick';
-import { GradientButton } from '../../components/GradientButton';
+import { EmptyState } from '../../components/EmptyState';
 import { DEFAULT_FILTERS, DISTANCE_ANY_KM, FilterModal } from '../../components/FilterModal';
 import { MatchCelebration, type MatchInfo } from '../../components/MatchCelebration';
 import { SuperLikeToast } from '../../components/SuperLikeToast';
 import { WovnnLoader } from '../../components/WovnnLoader';
 import { ProfileDetailModal } from '../../components/ProfileDetailModal';
-import { ChevronUpIcon, CloseIcon, HeartIcon, StarIcon, UndoIcon } from '../../components/icons';
+import { DeckActionButton } from '../../components/icons';
 import { PROFESSIONS } from '../../constants/professions';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -37,11 +36,11 @@ import {
 } from '../../services/apiService';
 import { ApiError } from '../../services/apiClient';
 import type { FilterState } from '../../types';
-import { lighten, professionTheme } from '../../theme/professionTheme';
+import { professionTheme } from '../../theme/professionTheme';
 import { useTheme, useThemedStyles, type ThemeMode } from '../../theme/ThemeProvider';
 import type { ThemeColors } from '../../theme/themes';
 import { spacing } from '../../theme/spacing';
-import { fonts, typography } from '../../theme/typography';
+import { fonts } from '../../theme/typography';
 import { useBoost } from '../../hooks/useBoost';
 import type { DiscoverProfile, MainTabParamList, RootStackParamList, UnlockState } from '../../types';
 
@@ -49,6 +48,9 @@ type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Discover'>,
   NativeStackScreenProps<RootStackParamList>
 >;
+
+// Refill the deck in the background once it runs this low.
+const REFILL_BELOW = 5;
 
 export function DiscoverScreen({ navigation }: Props) {
   const { token, user } = useAuth();
@@ -64,6 +66,7 @@ export function DiscoverScreen({ navigation }: Props) {
   // No weekly explore cap: Pro, or the server's cold-start "all professions free" mode.
   const exploreUnlimited = isPro || Boolean(unlock?.unlimited);
   const [loading, setLoading] = useState(true);
+  // True only while the fling animation runs — the network call is optimistic.
   const [submitting, setSubmitting] = useState(false);
   const [locked, setLocked] = useState(false); // genuinely profession-locked (needs Pro)
   const [error, setError] = useState(''); // generic/network error
@@ -81,6 +84,14 @@ export function DiscoverScreen({ navigation }: Props) {
   // Professions that actually have browsable accounts (most active first).
   // Empty until loaded — the selector falls back to the static PROFESSIONS list.
   const [activeProfessions, setActiveProfessions] = useState<string[]>([]);
+
+  // Deck bookkeeping for optimistic swipes + background refills.
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
+  const swipedRef = useRef(new Set<string>()); // ids swiped this session (incl. in-flight)
+  const requestRef = useRef(0); // latest load id — stale responses are dropped
+  const refillingRef = useRef(false);
+  const exhaustedRef = useRef(false); // backend has nothing new for this deck
 
   // One-time fetch of the professions that have real accounts, so the selector
   // never advertises an empty deck. On failure we keep the static fallback.
@@ -101,25 +112,28 @@ export function DiscoverScreen({ navigation }: Props) {
   }, [token]);
 
   const current = profiles[0] || null;
-  const viewingTheme = professionTheme(activeProfession);
+  const next = profiles[1] || null;
 
   // --- Swipe-gesture animation state ---
   const SCREEN_W = Dimensions.get('window').width;
   const SWIPE_THRESHOLD = SCREEN_W * 0.28;
   const pan = useRef(new Animated.ValueXY()).current;
-  // Reset the card position whenever the top card changes.
-  useEffect(() => {
+  // Reset the card position whenever the top card changes — before paint, so
+  // the next card never flashes at the old off-screen offset.
+  useLayoutEffect(() => {
     pan.setValue({ x: 0, y: 0 });
   }, [current?.id, pan]);
 
-  // Warm the next couple of cards' photos into the image cache so a swipe
-  // reveals the next face instantly instead of flashing an empty card.
+  // Warm the next three cards' photos (memory + disk) so a swipe reveals the
+  // next face instantly instead of flashing an empty card.
+  const upcoming = profiles
+    .slice(1, 4)
+    .map((p) => p.photos?.[0])
+    .filter(Boolean)
+    .join('|');
   useEffect(() => {
-    profiles.slice(1, 3).forEach((p) => {
-      const uri = p.photos?.[0];
-      if (uri) Image.prefetch(uri).catch(() => {});
-    });
-  }, [profiles]);
+    if (upcoming) Image.prefetch(upcoming.split('|'), 'memory-disk').catch(() => {});
+  }, [upcoming]);
 
   // Count non-default filters for the badge on the filter button.
   const activeFilterCount =
@@ -132,12 +146,18 @@ export function DiscoverScreen({ navigation }: Props) {
     (filters.heightRange[0] !== 150 || filters.heightRange[1] !== 200 ? 1 : 0) +
     (typeof filters.distance === 'number' && filters.distance < DISTANCE_ANY_KM ? 1 : 0);
 
+  // `append` = background refill: keep the deck on screen, add only new faces,
+  // and fail silently (the user still has cards to swipe).
   const load = useCallback(
-    async (profession: string, activeFilters: FilterState) => {
+    async (profession: string, activeFilters: FilterState, append = false) => {
+      const reqId = ++requestRef.current;
       try {
-        setLoading(true);
-        setLocked(false);
-        setError('');
+        if (!append) {
+          setLoading(true);
+          setLocked(false);
+          setError('');
+          exhaustedRef.current = false;
+        }
         // Only send height bounds when the user narrowed from the full range —
         // otherwise we'd exclude profiles that simply haven't set a height.
         const heightNarrowed =
@@ -157,11 +177,23 @@ export function DiscoverScreen({ navigation }: Props) {
           languages: activeFilters.languages,
           verifiedOnly: activeFilters.verifiedOnly
         });
-        setProfiles(res.profiles || []);
+        if (reqId !== requestRef.current) return; // profession/filters changed meanwhile
+        // Drop anyone swiped while the request was in flight.
+        const fetched = (res.profiles || []).filter((p) => !swipedRef.current.has(p.id));
+        if (append) {
+          const have = new Set(profilesRef.current.map((p) => p.id));
+          const fresh = fetched.filter((p) => !have.has(p.id));
+          if (!fresh.length) exhaustedRef.current = true;
+          else setProfiles((prev) => [...prev, ...fresh.filter((p) => !prev.some((q) => q.id === p.id))]);
+        } else {
+          setProfiles(fetched);
+          exhaustedRef.current = fetched.length === 0;
+        }
         if (res.unlock) setUnlock(res.unlock);
         if (typeof res.isPro === 'boolean') setIsPro(res.isPro);
         if (res.myBoost) setBoost(res.myBoost);
       } catch (loadError) {
+        if (append || reqId !== requestRef.current) return;
         setProfiles([]);
         const err = loadError as ApiError;
         // Only show the "deck locked → Go Pro" state for a real lock response.
@@ -172,7 +204,8 @@ export function DiscoverScreen({ navigation }: Props) {
           setError(err.message || 'Could not load profiles');
         }
       } finally {
-        setLoading(false);
+        if (append) refillingRef.current = false;
+        else if (reqId === requestRef.current) setLoading(false);
       }
     },
     [token]
@@ -181,6 +214,14 @@ export function DiscoverScreen({ navigation }: Props) {
   useEffect(() => {
     load(activeProfession, filters);
   }, [activeProfession, filters, load]);
+
+  // Running low → quietly fetch the next page (backend excludes swiped people).
+  useEffect(() => {
+    if (loading || locked || error || refillingRef.current || exhaustedRef.current) return;
+    if (profiles.length >= REFILL_BELOW) return;
+    refillingRef.current = true;
+    load(activeProfession, filters, true);
+  }, [profiles.length, loading, locked, error, activeProfession, filters, load]);
 
   function selectProfession(profession: string) {
     if (profession === activeProfession) return;
@@ -196,7 +237,7 @@ export function DiscoverScreen({ navigation }: Props) {
         `You've used your ${limit} free profession explore${limit === 1 ? '' : 's'} this week. Pro unlocks unlimited professions.`,
         [
           { text: 'Not now', style: 'cancel' },
-          { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
+          { text: 'Go Pro', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
         ]
       );
       return;
@@ -209,24 +250,25 @@ export function DiscoverScreen({ navigation }: Props) {
           ? 'This is your last free profession explore this week.'
           : `This uses 1 of your ${remaining} free explores this week.`;
       Alert.alert(`Explore ${profession}?`, msg, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Explore', onPress: () => setActiveProfession(profession) }
-        ]
-      );
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Explore', onPress: () => setActiveProfession(profession) }
+      ]);
       return;
     }
 
     setActiveProfession(profession);
   }
+  // Stable handler for the memoized chip row (always runs the latest logic).
+  const selectRef = useRef(selectProfession);
+  selectRef.current = selectProfession;
+  const onSelectProfession = useCallback((p: string) => selectRef.current(p), []);
 
-  // Records the swipe against the backend + advances the deck. Called after the
-  // card has animated off (gesture) or immediately (button + manual fling).
-  const commitSwipe = useCallback(
-    async (target: DiscoverProfile, action: 'like' | 'pass', superLike = false) => {
+  // Sends the swipe in the background after the card has already left the
+  // deck. On failure the card is put back on top.
+  const sendSwipe = useCallback(
+    async (target: DiscoverProfile, action: 'like' | 'pass', superLike: boolean) => {
       try {
         const res = await swipeProfile({ toUserId: target.id, action, superLike }, token);
-        setProfiles((prev) => prev.filter((p) => p.id !== target.id));
-        pan.setValue({ x: 0, y: 0 });
         if (action === 'like' && res.matched && res.match) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           setCelebration({
@@ -247,16 +289,17 @@ export function DiscoverScreen({ navigation }: Props) {
         }
       } catch (swipeError) {
         const err = swipeError as ApiError;
-        // Snap the card back — the swipe didn't take.
-        Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
+        // The swipe didn't take — put the card back on top.
+        swipedRef.current.delete(target.id);
+        setProfiles((prev) => (prev.some((p) => p.id === target.id) ? prev : [target, ...prev]));
         if (err.code === 'INSUFFICIENT_SUPERLIKE') {
           Alert.alert(
-            'Out of Super Likes ⭐',
+            'Out of Super Likes',
             'Super Likes get you noticed first. Pro includes more every week, or get credits to pay as you go.',
             [
               { text: 'Not now', style: 'cancel' },
               { text: 'Get credits', onPress: () => navigation.navigate('Paywall', { focus: 'credits' }) },
-              { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
+              { text: 'Go Pro', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
             ]
           );
           return;
@@ -264,14 +307,16 @@ export function DiscoverScreen({ navigation }: Props) {
         Alert.alert('Could not swipe', err.message);
       }
     },
-    [token, pan, navigation, user]
+    [token, navigation, user]
   );
 
-  // Fling the top card off-screen, then commit the swipe. A Super Like flings the
-  // card UP (the recognisable gesture) instead of sideways.
+  // Fling the top card off-screen, drop it from the deck the moment the
+  // animation ends, then record the swipe in the background. A Super Like
+  // flings the card UP (the recognisable gesture) instead of sideways.
   const flingOff = useCallback(
     (action: 'like' | 'pass', superLike = false) => {
       if (!current || submitting) return;
+      const target = current;
       // Tactile feedback on every decision — the single biggest "feel" upgrade.
       Haptics.impactAsync(
         superLike
@@ -285,26 +330,20 @@ export function DiscoverScreen({ navigation }: Props) {
       const toY = superLike ? -SCREEN_W * 1.6 : 0;
       Animated.timing(pan, {
         toValue: { x: toX, y: toY },
-        duration: 250,
-        useNativeDriver: false
-      }).start(async () => {
-        await commitSwipe(current, action, superLike);
+        duration: 230,
+        useNativeDriver: false // pan is also driven by the JS PanResponder
+      }).start(() => {
+        swipedRef.current.add(target.id);
+        setProfiles((prev) => prev.filter((p) => p.id !== target.id));
         setSubmitting(false);
+        sendSwipe(target, action, superLike);
       });
     },
-    [current, submitting, pan, SCREEN_W, commitSwipe]
+    [current, submitting, pan, SCREEN_W, sendSwipe]
   );
 
-  // Button handler — same outcome as a fling.
-  function handleSwipe(action: 'like' | 'pass') {
-    flingOff(action);
-  }
+  const handleSuperLike = useCallback(() => flingOff('like', true), [flingOff]);
 
-  function handleSuperLike() {
-    flingOff('like', true);
-  }
-
-  // Boost: spotlight myself at the front of the deck for a window.
   // Rewind the last swipe: restores that person to the top of the deck.
   async function handleUndo() {
     if (submitting) return;
@@ -313,21 +352,21 @@ export function DiscoverScreen({ navigation }: Props) {
       const res = await undoSwipe(token);
       if (res.profile) {
         const restored = res.profile;
+        swipedRef.current.delete(restored.id);
         setProfiles((prev) =>
           prev.some((p) => p.id === restored.id) ? prev : [restored, ...prev]
         );
-        pan.setValue({ x: 0, y: 0 });
       }
     } catch (undoError) {
       const err = undoError as ApiError;
       if (err.code === 'UNDO_LIMIT') {
         // Free user out of rewinds → prompt Pro.
         Alert.alert(
-          'Out of rewinds ↩',
+          'Out of rewinds',
           'You’ve used your free rewind. Go Pro for unlimited rewinds and more.',
           [
             { text: 'Not now', style: 'cancel' },
-            { text: 'Go Pro ⭐', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
+            { text: 'Go Pro', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }
           ]
         );
       } else if (err.code === 'NOTHING_TO_UNDO') {
@@ -370,44 +409,65 @@ export function DiscoverScreen({ navigation }: Props) {
   const boostMsLeft = boost?.active && boost.expiresAt ? new Date(boost.expiresAt).getTime() - nowMs : 0;
   const boostActive = boostMsLeft > 0;
   const boostMinsLeft = boostActive ? Math.max(1, Math.ceil(boostMsLeft / 60000)) : 0;
+  const boostLabel = boostMinsLeft < 60 ? `${boostMinsLeft}m` : `${Math.round(boostMinsLeft / 60)}h`;
 
   const isOwnDeck = activeProfession === myProfession;
 
+  const professionList = useMemo(
+    () =>
+      [
+        myProfession,
+        ...(activeProfessions.length ? activeProfessions : PROFESSIONS).filter((p) => p && p !== myProfession)
+      ].filter(Boolean),
+    [myProfession, activeProfessions]
+  );
+
+  const openDetail = useCallback(() => setDetailOpen(true), []);
+  const closeDetail = useCallback(() => setDetailOpen(false), []);
+  const reload = () => load(activeProfession, filters);
+
   return (
-    <DarkBackground orbColor={viewingTheme.accent + '40'}>
-      <View style={[styles.container, { paddingTop: topPad + spacing.xs }]}>
-        {/* Top bar */}
+    <DarkBackground>
+      <View style={[styles.container, { paddingTop: topPad + spacing.sm }]}>
+        {/* Header */}
+        <Text style={styles.kicker} numberOfLines={1}>
+          {isOwnDeck ? 'Your profession · always free' : `Exploring · ${activeProfession}`}
+        </Text>
         <View style={styles.topBar}>
-          <View style={styles.topLeft}>
-            <Text style={styles.brand} numberOfLines={1}>Discover</Text>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {isOwnDeck ? 'Your profession · always free' : `Exploring ${activeProfession}`}
-            </Text>
-          </View>
+          <Text style={styles.title} numberOfLines={1}>Discover</Text>
           <View style={styles.topRight}>
-            <Pressable
-              style={[styles.boostBtn, boostActive ? styles.boostBtnActive : null]}
-              onPress={handleBoost}
-              disabled={boostBusy}
-            >
-              <Text style={[styles.boostBtnText, boostActive ? styles.boostBtnTextActive : null]}>
-                {boostActive ? `⚡ ${boostMinsLeft}m` : '⚡'}
-              </Text>
-            </Pressable>
             {isPro ? (
               <View style={styles.proBadge}>
-                <Text style={styles.proBadgeText}>⭐ PRO</Text>
+                <Text style={styles.proBadgeText}>PRO</Text>
               </View>
             ) : unlock && !exploreUnlimited ? (
               <Pressable
                 style={styles.exploreCounter}
                 onPress={() => navigation.navigate('Paywall', { focus: 'pro' })}
+                accessibilityRole="button"
+                accessibilityLabel={`${unlock.remaining} profession explores left this week`}
               >
-                <Text style={styles.exploreCounterText}>🔓 {unlock.remaining} left</Text>
+                <Feather name="unlock" size={12} color={colors.textMuted} />
+                <Text style={styles.exploreCounterText}>{unlock.remaining} left</Text>
               </Pressable>
             ) : null}
-            <Pressable style={styles.filterBtn} onPress={() => setShowFilters(true)}>
-              <Text style={styles.filterIcon}>⚙︎</Text>
+            <Pressable
+              style={[styles.iconBtn, boostActive && styles.iconBtnBoost]}
+              onPress={handleBoost}
+              disabled={boostBusy}
+              accessibilityRole="button"
+              accessibilityLabel={boostActive ? `Boost active, ${boostLabel} left` : 'Boost my profile'}
+            >
+              <Feather name="zap" size={17} color={boostActive ? colors.gold : colors.text} />
+              {boostActive ? <Text style={styles.boostText}>{boostLabel}</Text> : null}
+            </Pressable>
+            <Pressable
+              style={styles.iconBtn}
+              onPress={() => setShowFilters(true)}
+              accessibilityRole="button"
+              accessibilityLabel={activeFilterCount ? `Filters, ${activeFilterCount} active` : 'Filters'}
+            >
+              <Feather name="sliders" size={17} color={colors.text} />
               {activeFilterCount > 0 ? (
                 <View style={styles.filterBadge}>
                   <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
@@ -417,49 +477,14 @@ export function DiscoverScreen({ navigation }: Props) {
           </View>
         </View>
 
-        {/* Profession spectrum selector */}
-        <View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            {[
-              myProfession,
-              ...(activeProfessions.length ? activeProfessions : PROFESSIONS).filter(
-                (p) => p && p !== myProfession
-              )
-            ].map((profession) => {
-              if (!profession) return null;
-              const theme = professionTheme(profession);
-              const active = profession === activeProfession;
-              const isOwn = profession === myProfession;
-              const unlocked = exploreUnlimited || isOwn || unlock?.professions.includes(profession);
-
-              return (
-                <Pressable key={profession} onPress={() => selectProfession(profession)}>
-                  {active ? (
-                    <LinearGradient
-                      colors={theme.gradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={[styles.chip, styles.chipActive]}
-                    >
-                      <Text style={styles.chipEmoji}>{theme.emoji}</Text>
-                      <Text style={styles.chipTextActive}>{profession}</Text>
-                    </LinearGradient>
-                  ) : (
-                    <View style={styles.chip}>
-                      <Text style={styles.chipEmoji}>{theme.emoji}</Text>
-                      <Text style={styles.chipText}>{profession}</Text>
-                      {!unlocked ? <Text style={styles.chipLock}>🔒</Text> : null}
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+        <ProfessionChips
+          professions={professionList}
+          active={activeProfession}
+          myProfession={myProfession}
+          unlocked={unlock?.professions}
+          unlimited={exploreUnlimited}
+          onSelect={onSelectProfession}
+        />
 
         {/* Card area */}
         <View style={styles.cardArea}>
@@ -468,104 +493,119 @@ export function DiscoverScreen({ navigation }: Props) {
               <WovnnLoader message="Finding people near you" />
             </View>
           ) : locked ? (
-            <View style={styles.stateCard}>
-              <Text style={styles.stateEmoji}>🔒</Text>
-              <Text style={styles.stateTitle}>{activeProfession} is locked</Text>
-              <Text style={styles.stateText}>
-                You've used your free profession explores this week. Go Pro to explore unlimited
-                professions.
-              </Text>
-              <GradientButton
-                title="Go Pro ⭐"
-                onPress={() => navigation.navigate('Paywall', { focus: 'pro' })}
-                style={{ marginTop: spacing.md }}
+            <View style={styles.center}>
+              <EmptyState
+                icon="lock"
+                title={`${activeProfession} is locked`}
+                body="You've used your free profession explores this week. Go Pro to explore unlimited professions."
+                primary={{ title: 'Go Pro', icon: 'star', variant: 'champagne', onPress: () => navigation.navigate('Paywall', { focus: 'pro' }) }}
               />
             </View>
           ) : error ? (
-            <View style={styles.stateCard}>
-              <Text style={styles.stateEmoji}>📡</Text>
-              <Text style={styles.stateTitle}>Couldn't load profiles</Text>
-              <Text style={styles.stateText}>{error}</Text>
-              <Pressable style={styles.refreshLink} onPress={() => load(activeProfession, filters)}>
-                <Text style={styles.refreshLinkText}>Try again</Text>
-              </Pressable>
+            <View style={styles.center}>
+              <EmptyState
+                icon="wifi-off"
+                title="Couldn't load profiles"
+                body={error}
+                primary={{ title: 'Try again', icon: 'refresh-cw', onPress: reload }}
+              />
             </View>
           ) : !current ? (
-            <View style={styles.stateCard}>
-              <Text style={styles.stateEmoji}>{viewingTheme.emoji}</Text>
-              <Text style={styles.stateTitle}>You're all caught up</Text>
-              <Text style={styles.stateText}>
-                No more {isOwnDeck ? 'people in your profession' : activeProfession} right now. Check back soon!
-              </Text>
-              <Pressable style={styles.refreshLink} onPress={() => load(activeProfession, filters)}>
-                <Text style={styles.refreshLinkText}>Refresh</Text>
-              </Pressable>
+            <View style={styles.center}>
+              <EmptyState
+                icon="compass"
+                title="You're all caught up"
+                body={`No more ${isOwnDeck ? 'people in your profession' : activeProfession} right now. Check back soon.`}
+                primary={{ title: 'Refresh', icon: 'refresh-cw', onPress: reload }}
+                secondary={{ title: 'Adjust filters', icon: 'sliders', onPress: () => setShowFilters(true) }}
+              />
             </View>
           ) : (
-            <Animated.View
-              style={[
-                styles.swipeWrap,
-                {
-                  transform: [
-                    { translateX: pan.x },
-                    { translateY: pan.y },
+            <>
+              {/* Next card waits underneath, already decoded, and settles up as you drag. */}
+              {next ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
                     {
-                      rotate: pan.x.interpolate({
-                        inputRange: [-SCREEN_W, 0, SCREEN_W],
-                        outputRange: ['-12deg', '0deg', '12deg']
-                      })
+                      transform: [
+                        {
+                          scale: pan.x.interpolate({
+                            inputRange: [-SCREEN_W, 0, SCREEN_W],
+                            outputRange: [1, 0.955, 1],
+                            extrapolate: 'clamp'
+                          })
+                        }
+                      ]
                     }
-                  ]
-                }
-              ]}
-              {...panResponder.panHandlers}
-            >
-              {/* LIKE / NOPE stamps that fade in as you drag */}
+                  ]}
+                >
+                  <ProfileCard profile={next} />
+                </Animated.View>
+              ) : null}
               <Animated.View
                 style={[
-                  styles.stamp,
-                  styles.stampLike,
-                  { opacity: pan.x.interpolate({ inputRange: [0, SWIPE_THRESHOLD], outputRange: [0, 1], extrapolate: 'clamp' }) }
+                  StyleSheet.absoluteFill,
+                  {
+                    transform: [
+                      { translateX: pan.x },
+                      { translateY: pan.y },
+                      {
+                        rotate: pan.x.interpolate({
+                          inputRange: [-SCREEN_W, 0, SCREEN_W],
+                          outputRange: ['-10deg', '0deg', '10deg']
+                        })
+                      }
+                    ]
+                  }
                 ]}
+                {...panResponder.panHandlers}
               >
-                <Text style={[styles.stampText, { color: colors.secondary }]}>LIKE</Text>
-              </Animated.View>
-              <Animated.View
-                style={[
-                  styles.stamp,
-                  styles.stampNope,
-                  { opacity: pan.x.interpolate({ inputRange: [-SWIPE_THRESHOLD, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }
-                ]}
-              >
-                <Text style={[styles.stampText, { color: '#EF4444' }]}>NOPE</Text>
-              </Animated.View>
+                <Pressable
+                  style={styles.fill}
+                  onPress={openDetail}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${current.name}'s full profile`}
+                >
+                  <ProfileCard profile={current} />
+                </Pressable>
 
-              <Pressable style={styles.swipeWrap} onPress={() => setDetailOpen(true)}>
-                <ProfileCard profile={current} />
-              </Pressable>
-            </Animated.View>
+                {/* LIKE / PASS marks that fade in as you drag */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.stamp,
+                    styles.stampLike,
+                    { opacity: pan.x.interpolate({ inputRange: [0, SWIPE_THRESHOLD], outputRange: [0, 1], extrapolate: 'clamp' }) }
+                  ]}
+                >
+                  <Feather name="heart" size={15} color="#FFFFFF" />
+                  <Text style={styles.stampText}>LIKE</Text>
+                </Animated.View>
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.stamp,
+                    styles.stampNope,
+                    { opacity: pan.x.interpolate({ inputRange: [-SWIPE_THRESHOLD, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }
+                  ]}
+                >
+                  <Feather name="x" size={15} color="#FFFFFF" />
+                  <Text style={styles.stampText}>PASS</Text>
+                </Animated.View>
+              </Animated.View>
+            </>
           )}
         </View>
 
         {/* Action buttons */}
-        {current && !error && !locked ? (
+        {current && !error && !locked && !loading ? (
           <View style={styles.actions}>
-            <Pressable style={styles.undoBtn} onPress={handleUndo} disabled={submitting}>
-              <UndoIcon size={15} color={colors.textMuted} />
-            </Pressable>
-            <Pressable style={styles.passBtn} onPress={() => handleSwipe('pass')} disabled={submitting}>
-              <CloseIcon size={18} color={colors.text} />
-            </Pressable>
-            <Pressable onPress={handleSuperLike} disabled={submitting}>
-              <LinearGradient colors={colors.goldGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.superBtn}>
-                <StarIcon size={21} color="#fff" />
-              </LinearGradient>
-            </Pressable>
-            <Pressable onPress={() => handleSwipe('like')} disabled={submitting}>
-              <LinearGradient colors={viewingTheme.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.likeBtn, { shadowColor: viewingTheme.accent }]}>
-                <HeartIcon size={27} color="#fff" />
-              </LinearGradient>
-            </Pressable>
+            <DeckActionButton kind="rewind" onPress={handleUndo} disabled={submitting} />
+            <DeckActionButton kind="pass" onPress={() => flingOff('pass')} disabled={submitting} />
+            <DeckActionButton kind="super" onPress={handleSuperLike} disabled={submitting} />
+            <DeckActionButton kind="like" onPress={() => flingOff('like')} disabled={submitting} />
           </View>
         ) : null}
       </View>
@@ -580,7 +620,7 @@ export function DiscoverScreen({ navigation }: Props) {
       <ProfileDetailModal
         profile={current}
         visible={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={closeDetail}
         onLike={() => flingOff('like')}
         onPass={() => flingOff('pass')}
         onSuperLike={handleSuperLike}
@@ -611,23 +651,78 @@ export function DiscoverScreen({ navigation }: Props) {
   );
 }
 
+// Neutral profession selector: hairline chips, the active one in ink; the
+// profession's identity is only a small coloured dot.
+const ProfessionChips = memo(function ProfessionChips({
+  professions,
+  active,
+  myProfession,
+  unlocked,
+  unlimited,
+  onSelect
+}: {
+  professions: string[];
+  active: string;
+  myProfession: string;
+  unlocked?: string[];
+  unlimited: boolean;
+  onSelect: (profession: string) => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+        {professions.map((profession) => {
+          const isActive = profession === active;
+          const isOpen = unlimited || profession === myProfession || unlocked?.includes(profession);
+          return (
+            <Pressable
+              key={profession}
+              onPress={() => onSelect(profession)}
+              hitSlop={{ top: 4, bottom: 4 }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={`${profession}${isOpen ? '' : ', locked'}`}
+              style={[styles.chip, isActive && styles.chipActive]}
+            >
+              <View style={[styles.chipDot, { backgroundColor: professionTheme(profession).accent }]} />
+              <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{profession}</Text>
+              {!isOpen ? <Feather name="lock" size={11} color={colors.textMuted} style={styles.chipLock} /> : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+});
+
 // "2 km away" / "<1 km away" — shown when the backend computed a distance.
 function distanceLabel(km: number) {
   return km < 1 ? '<1 km away' : `${Math.round(km)} km away`;
 }
 
-function ProfileCard({ profile }: { profile: DiscoverProfile }) {
+const ProfileCard = memo(function ProfileCard({ profile }: { profile: DiscoverProfile }) {
   const styles = useThemedStyles(makeStyles);
   const theme = professionTheme(profile.profession);
-  const wc = theme.gradient[0]; // readable "world colour" for the chip + accents
   const photo = profile.photos && profile.photos.length > 0 ? profile.photos[0] : null;
   const photoCount = profile.photos ? profile.photos.length : 0;
   const hasDistance = typeof profile.distanceKm === 'number';
+  const place = [profile.location, hasDistance ? distanceLabel(profile.distanceKm as number) : '']
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={styles.card}>
       {photo ? (
-        <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image
+          source={{ uri: photo }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={180}
+          recyclingKey={profile.id}
+        />
       ) : (
         <LinearGradient colors={theme.gradient} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
           <View style={styles.cardEmojiWrap}>
@@ -636,21 +731,22 @@ function ProfileCard({ profile }: { profile: DiscoverProfile }) {
         </LinearGradient>
       )}
 
-      {/* Long soft photo scrim (never a hard band) */}
+      {/* Long, soft scrim — the photo melts into ink, never a hard band */}
       <LinearGradient
-        colors={['rgba(10,7,16,0)', 'rgba(10,7,16,0.12)', 'rgba(10,7,16,0.42)', 'rgba(10,7,16,0.78)', 'rgba(10,7,16,0.94)']}
-        locations={[0, 0.18, 0.42, 0.74, 1]}
+        colors={['rgba(14,10,18,0)', 'rgba(14,10,18,0.10)', 'rgba(14,10,18,0.48)', 'rgba(14,10,18,0.86)']}
+        locations={[0, 0.3, 0.62, 1]}
         style={styles.cardScrim}
         pointerEvents="none"
       />
 
       {profile.boosted ? (
         <View style={styles.boostedTag}>
-          <Text style={styles.boostedTagText}>⚡ Boosted</Text>
+          <Feather name="zap" size={11} color="#FFFFFF" />
+          <Text style={styles.boostedTagText}>Boosted</Text>
         </View>
       ) : null}
 
-      {/* Photo-dot rail — hints there's more to see */}
+      {/* Photo count rail — hints there's more to see */}
       {photoCount > 1 ? (
         <View style={styles.dotRail} pointerEvents="none">
           <View style={styles.dotActive} />
@@ -661,292 +757,208 @@ function ProfileCard({ profile }: { profile: DiscoverProfile }) {
       ) : null}
 
       <View style={styles.cardInfo} pointerEvents="none">
-        <View style={[styles.worldChip, { backgroundColor: wc + '2e', borderColor: lighten(wc, 0.3, 0.7), shadowColor: wc }]}>
-          <Text style={styles.worldChipEmoji}>{theme.emoji}</Text>
-          <Text style={[styles.worldChipText, { color: lighten(wc, 0.55) }]} numberOfLines={1}>{profile.profession}</Text>
+        <View style={styles.metaRow}>
+          <View style={[styles.metaDot, { backgroundColor: theme.accent }]} />
+          <Text style={styles.metaKicker} numberOfLines={1}>{profile.profession}</Text>
+          {profile.professionVerified ? (
+            <>
+              <Text style={styles.metaSep}>·</Text>
+              <Feather name="check-circle" size={12} color="rgba(255,255,255,0.86)" />
+              <Text style={styles.metaKicker}>Verified</Text>
+            </>
+          ) : null}
         </View>
-        <View style={styles.cardNameRow}>
-          <Text style={styles.cardName}>
+        <View style={styles.nameRow}>
+          <Text style={styles.cardName} numberOfLines={1}>
             {profile.name}
-            {profile.age ? `, ${profile.age}` : ''}
+            {profile.age ? <Text style={styles.cardAge}>{`  ${profile.age}`}</Text> : null}
           </Text>
-          {profile.professionVerified ? <VerifiedTick size={20} /> : null}
+          <View style={styles.moreBtn}>
+            <Feather name="arrow-up-right" size={16} color="#FFFFFF" />
+          </View>
         </View>
-        {profile.headline ? <Text style={styles.cardHeadline}>{profile.headline}</Text> : null}
-        {profile.bio ? (
-          <Text style={styles.cardBio} numberOfLines={2}>
-            {profile.bio}
+        {profile.headline || profile.bio ? (
+          <Text style={styles.cardHeadline} numberOfLines={2}>
+            {profile.headline || profile.bio}
           </Text>
         ) : null}
-        {profile.location || hasDistance ? (
-          <Text style={styles.cardLocation} numberOfLines={1}>
-            📍 {profile.location ? profile.location : ''}
-            {profile.location && hasDistance ? ' · ' : ''}
-            {hasDistance ? distanceLabel(profile.distanceKm as number) : ''}
-          </Text>
+        {place ? (
+          <View style={styles.placeRow}>
+            <Feather name="map-pin" size={12} color="rgba(255,255,255,0.66)" />
+            <Text style={styles.cardLocation} numberOfLines={1}>{place}</Text>
+          </View>
         ) : null}
-        {/* Premium "tap to expand" affordance */}
-        <View style={[styles.morePill, { backgroundColor: wc + '1f' }]}>
-          <ChevronUpIcon size={11} color="rgba(255,255,255,0.75)" />
-          <Text style={styles.morePillText}>MORE</Text>
-        </View>
       </View>
-
-      {/* A sliver of the detail sheet peeking beneath */}
-      <View style={styles.peekStrip} pointerEvents="none" />
     </View>
   );
-}
+});
 
 const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
   StyleSheet.create({
-    container: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+    container: { flex: 1, paddingHorizontal: spacing.lg },
+    kicker: {
+      fontFamily: fonts.sansBold,
+      fontSize: 10.5,
+      letterSpacing: 1.5,
+      textTransform: 'uppercase',
+      color: c.gold
+    },
     topBar: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      marginTop: 2,
       marginBottom: spacing.md
     },
-    topLeft: { flex: 1, marginRight: spacing.sm },
-    brand: { fontFamily: fonts.displayBold, fontSize: 26, lineHeight: 32, fontWeight: '700', color: c.text, letterSpacing: -0.5 },
-    subtitle: { ...typography.caption, color: c.textMuted, fontWeight: '600', marginTop: 2 },
-    proBadge: {
-      backgroundColor: 'rgba(251,191,36,0.15)',
-      borderWidth: 1,
-      borderColor: 'rgba(251,191,36,0.5)',
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 6
-    },
-    proBadgeText: { fontWeight: '900', color: c.gold, fontSize: 12 },
-    boostBtn: {
-      backgroundColor: 'rgba(139,92,246,0.18)',
-      borderWidth: 1,
-      borderColor: 'rgba(139,92,246,0.55)',
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 6
-    },
-    boostBtnActive: {
-      backgroundColor: 'rgba(251,191,36,0.18)',
-      borderColor: 'rgba(251,191,36,0.6)'
-    },
-    // '#C4B5FD' is a pale violet made for the dark bg; deepen it on cream.
-    boostBtnText: { fontWeight: '900', color: mode === 'dark' ? '#C4B5FD' : '#6D28D9', fontSize: 12 },
-    boostBtnTextActive: { color: c.gold },
-    exploreCounter: {
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 6
-    },
-    exploreCounterText: { fontWeight: '800', color: c.text, fontSize: 12 },
+    title: { flex: 1, fontFamily: fonts.displayBold, fontSize: 33, lineHeight: 40, color: c.text, letterSpacing: -0.6, marginRight: spacing.sm },
     topRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
-    filterBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: c.surface,
+    proBadge: {
+      borderWidth: 1,
+      borderColor: c.champagneLine,
+      borderRadius: 999,
+      paddingHorizontal: 11,
+      paddingVertical: 5,
+      marginRight: 2
+    },
+    proBadgeText: { fontFamily: fonts.sansBold, color: c.gold, fontSize: 10.5, letterSpacing: 1.6 },
+    exploreCounter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
       borderWidth: 1,
       borderColor: c.border,
+      borderRadius: 999,
+      paddingHorizontal: 11,
+      height: 32
+    },
+    exploreCounterText: { fontFamily: fonts.sansSemiBold, color: c.textDim, fontSize: 12 },
+    iconBtn: {
+      minWidth: 44,
+      height: 44,
+      borderRadius: 22,
+      paddingHorizontal: 13,
+      flexDirection: 'row',
+      gap: 5,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: mode === 'dark' ? c.surface : 'rgba(255,253,249,0.6)',
       alignItems: 'center',
       justifyContent: 'center'
     },
-    filterIcon: { fontSize: 18, color: c.text },
+    iconBtnBoost: { borderColor: c.champagneLine },
+    boostText: { fontFamily: fonts.sansSemiBold, color: c.gold, fontSize: 12.5 },
     filterBadge: {
       position: 'absolute',
-      top: -4,
-      right: -4,
-      minWidth: 18,
-      height: 18,
+      top: -2,
+      right: -2,
+      minWidth: 17,
+      height: 17,
       borderRadius: 9,
       backgroundColor: c.primary,
+      borderWidth: 1.5,
+      borderColor: c.bg,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: 4
+      paddingHorizontal: 3
     },
-    filterBadgeText: { color: c.white, fontSize: 10, fontWeight: '900' },
-    chipRow: { gap: spacing.xs, paddingVertical: spacing.xs, paddingRight: spacing.lg },
+    filterBadgeText: { fontFamily: fonts.sansBold, color: c.white, fontSize: 9.5 },
+    chipRow: { gap: spacing.xs, paddingVertical: 4, paddingRight: spacing.lg },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: c.surface,
+      height: 36,
       borderWidth: 1,
       borderColor: c.border,
       borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 9
+      paddingHorizontal: 14
     },
-    chipActive: { borderWidth: 0 },
-    chipEmoji: { fontSize: 14, marginRight: 6 },
-    chipText: { fontWeight: '700', color: c.textMuted, fontSize: 13 },
-    // White on the profession gradient chip — correct in both modes.
-    chipTextActive: { fontWeight: '800', color: c.white, fontSize: 13 },
-    chipLock: { fontSize: 11, marginLeft: 6 },
-    cardArea: { flex: 1, marginTop: spacing.md, marginBottom: spacing.md },
-    swipeWrap: { flex: 1 },
-    // Stamps + info sit ON the photo card — keep their scrims/whites as-is.
-    cardScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '64%' },
-    dotRail: { position: 'absolute', right: 12, top: '42%', alignItems: 'center', gap: 7 },
-    dotActive: { width: 5, height: 16, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.9)' },
-    dot: { width: 5, height: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.35)' },
-    cardInfo: { position: 'absolute', left: 0, right: 0, bottom: 12, paddingHorizontal: 22, gap: 8 },
-    worldChip: {
-      alignSelf: 'flex-start',
-      maxWidth: '92%',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 13,
-      paddingVertical: 5,
-      borderRadius: 999,
-      borderWidth: 1,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.55,
-      shadowRadius: 14
-    },
-    worldChipEmoji: { fontSize: 12 },
-    worldChipText: { fontFamily: fonts.sansBold, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3, flexShrink: 1 },
-    morePill: {
-      alignSelf: 'center',
-      marginTop: 6,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 7,
-      paddingHorizontal: 18,
-      paddingVertical: 6,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.14)'
-    },
-    morePillText: { fontFamily: fonts.sansMedium, fontSize: 11, fontWeight: '500', letterSpacing: 1.4, color: 'rgba(255,255,255,0.65)' },
-    peekStrip: {
-      position: 'absolute',
-      left: 14,
-      right: 14,
-      bottom: 0,
-      height: 7,
-      borderTopLeftRadius: 12,
-      borderTopRightRadius: 12,
-      backgroundColor: c.card,
-      borderColor: c.border,
-      borderWidth: 1,
-      borderBottomWidth: 0
-    },
-    stamp: {
-      position: 'absolute',
-      top: 28,
-      zIndex: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 12,
-      borderWidth: 4,
-      backgroundColor: 'rgba(255,255,255,0.85)'
-    },
-    stampLike: { right: 24, transform: [{ rotate: '14deg' }], borderColor: c.secondary },
-    stampNope: { left: 24, transform: [{ rotate: '-14deg' }], borderColor: '#EF4444' },
-    stampText: { fontSize: 26, fontWeight: '900', letterSpacing: 1 },
+    chipActive: { backgroundColor: c.ink, borderColor: c.ink },
+    chipDot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
+    chipText: { fontFamily: fonts.sansMedium, color: c.textDim, fontSize: 13 },
+    chipTextActive: { fontFamily: fonts.sansSemiBold, color: c.onInk },
+    chipLock: { marginLeft: 6 },
+    cardArea: { flex: 1, marginTop: spacing.md },
+    fill: { flex: 1 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     card: {
       flex: 1,
-      borderRadius: 28,
+      borderRadius: 24,
       overflow: 'hidden',
       backgroundColor: c.card,
       borderWidth: 1,
-      borderColor: c.border,
-      shadowColor: c.shadow,
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.5,
-      shadowRadius: 22,
-      elevation: 8
+      borderColor: c.border
     },
+    // Everything below sits ON the photo scrim — white in both modes.
+    cardScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '62%' },
     cardEmojiWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    cardBigEmoji: { fontSize: 120, opacity: 0.55 },
-    cardNameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 9, marginTop: 2 },
-    // Card text sits on the photo's dark scrim — white in both modes.
-    cardName: { fontFamily: fonts.displayBold, color: '#FFFFFF', fontSize: 34, letterSpacing: -0.8 },
-    cardHeadline: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.72)', fontSize: 15, lineHeight: 21 },
-    cardBio: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.5)', fontSize: 13, lineHeight: 19, maxWidth: 300 },
-    cardLocation: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.5)', fontSize: 12 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    stateCard: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.surface,
-      borderRadius: 28,
-      borderWidth: 1,
-      borderColor: c.border,
-      padding: spacing.xl
-    },
-    stateEmoji: { fontSize: 64, marginBottom: spacing.md },
-    stateTitle: { ...typography.subtitle, fontWeight: '900', color: c.text, marginBottom: spacing.xs },
-    stateText: { ...typography.caption, color: c.textMuted, textAlign: 'center', lineHeight: 20 },
-    refreshLink: { marginTop: spacing.md },
-    refreshLinkText: { color: c.primary, fontWeight: '800' },
-    actions: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 18,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.lg
-    },
-    undoBtn: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border
-    },
-    passBtn: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.surfaceStrong,
-      borderWidth: 1,
-      borderColor: c.border
-    },
-    superBtn: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: '#F59E0B',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.32,
-      shadowRadius: 22
-    },
-    likeBtn: {
-      width: 68,
-      height: 68,
-      borderRadius: 34,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.4,
-      shadowRadius: 22
-    },
+    cardBigEmoji: { fontSize: 110, opacity: 0.5 },
+    dotRail: { position: 'absolute', right: 12, top: '40%', alignItems: 'center', gap: 6 },
+    dotActive: { width: 3, height: 16, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.92)' },
+    dot: { width: 3, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' },
     boostedTag: {
       position: 'absolute',
       top: 16,
       left: 16,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      backgroundColor: 'rgba(255,255,255,0.08)',
+      gap: 5,
+      backgroundColor: 'rgba(14,10,18,0.32)',
       borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.14)',
+      borderColor: 'rgba(255,255,255,0.22)',
       borderRadius: 999,
-      paddingHorizontal: 11,
+      paddingHorizontal: 10,
       paddingVertical: 5
     },
-    boostedTagText: { fontFamily: fonts.sansMedium, color: 'rgba(255,255,255,0.85)', fontWeight: '600', fontSize: 11 }
+    boostedTagText: { fontFamily: fonts.sansSemiBold, color: '#FFFFFF', fontSize: 11, letterSpacing: 0.3 },
+    cardInfo: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 22, paddingBottom: 22 },
+    metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    metaDot: { width: 6, height: 6, borderRadius: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' },
+    metaKicker: {
+      fontFamily: fonts.sansBold,
+      fontSize: 10.5,
+      letterSpacing: 1.4,
+      textTransform: 'uppercase',
+      color: 'rgba(255,255,255,0.86)',
+      flexShrink: 1
+    },
+    metaSep: { color: 'rgba(255,255,255,0.5)', fontSize: 12 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+    cardName: { flex: 1, fontFamily: fonts.displayBold, color: '#FFFFFF', fontSize: 34, lineHeight: 42, letterSpacing: -0.8 },
+    cardAge: { fontFamily: fonts.displayItalic, fontSize: 28, color: 'rgba(255,255,255,0.82)', letterSpacing: -0.4 },
+    moreBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.32)',
+      backgroundColor: 'rgba(255,255,255,0.08)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: spacing.sm
+    },
+    cardHeadline: { fontFamily: fonts.sans, color: 'rgba(255,255,255,0.82)', fontSize: 14.5, lineHeight: 21, marginTop: 4, maxWidth: 320 },
+    placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+    cardLocation: { fontFamily: fonts.sansMedium, color: 'rgba(255,255,255,0.66)', fontSize: 12.5, flexShrink: 1 },
+    stamp: {
+      position: 'absolute',
+      top: 26,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1
+    },
+    stampLike: { right: 22, backgroundColor: 'rgba(168,48,77,0.72)', borderColor: 'rgba(255,255,255,0.35)' },
+    stampNope: { left: 22, backgroundColor: 'rgba(14,10,18,0.55)', borderColor: 'rgba(255,255,255,0.3)' },
+    stampText: { fontFamily: fonts.sansBold, color: '#FFFFFF', fontSize: 12, letterSpacing: 1.8 },
+    actions: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 18,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.md
+    }
   });

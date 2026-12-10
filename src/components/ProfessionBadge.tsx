@@ -1,9 +1,12 @@
-import { StyleSheet, Text } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { professionTheme } from '../theme/professionTheme';
+import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+import type { ThemeColors } from '../theme/themes';
+import { fonts } from '../theme/typography';
 
-// A vibrant, profession-coloured pill: emoji + label on the profession's own
-// gradient. The signature recurring element of the PRISM system.
+// Quiet profession pill: hairline outline, the profession's colour as a small
+// identity dot, optional verified check.
 export function ProfessionBadge({
   profession,
   size = 'md',
@@ -13,35 +16,34 @@ export function ProfessionBadge({
   size?: 'sm' | 'md';
   verified?: boolean;
 }) {
-  const theme = professionTheme(profession);
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const sm = size === 'sm';
   return (
-    <LinearGradient
-      colors={theme.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.pill, size === 'sm' ? styles.sm : styles.md]}
-    >
-      <Text style={[styles.emoji, size === 'sm' ? styles.emojiSm : null]}>{theme.emoji}</Text>
-      <Text style={[styles.label, size === 'sm' ? styles.labelSm : null]} numberOfLines={1}>
+    <View style={[styles.pill, sm ? styles.sm : styles.md]}>
+      <View style={[styles.dot, { backgroundColor: professionTheme(profession).accent }]} />
+      <Text style={[styles.label, sm && styles.labelSm]} numberOfLines={1}>
         {profession || 'No profession'}
       </Text>
-      {verified ? <Text style={[styles.tick, size === 'sm' ? styles.labelSm : null]}> ✓</Text> : null}
-    </LinearGradient>
+      {verified ? <Feather name="check-circle" size={sm ? 11 : 13} color={colors.success} /> : null}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    borderRadius: 999
-  },
-  md: { paddingHorizontal: 14, paddingVertical: 7 },
-  sm: { paddingHorizontal: 10, paddingVertical: 4 },
-  emoji: { fontSize: 15, marginRight: 6 },
-  emojiSm: { fontSize: 12, marginRight: 4 },
-  label: { color: '#FFFFFF', fontWeight: '800', fontSize: 13, letterSpacing: 0.2 },
-  labelSm: { fontSize: 11 },
-  tick: { color: '#FFFFFF', fontWeight: '900', fontSize: 13 }
-});
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    md: { paddingHorizontal: 13, paddingVertical: 6 },
+    sm: { paddingHorizontal: 10, paddingVertical: 3 },
+    dot: { width: 6, height: 6, borderRadius: 3 },
+    label: { fontFamily: fonts.sansSemiBold, color: c.textDim, fontSize: 13, flexShrink: 1 },
+    labelSm: { fontSize: 11 }
+  });

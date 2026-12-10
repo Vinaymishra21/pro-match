@@ -1,59 +1,73 @@
-// Crisp SVG icons for the Discover card + Profile detail action bars, matching
-// the Claude Design mockups (react-native-svg, already a dependency).
-import Svg, { Path, Circle, Line, G } from 'react-native-svg';
+// Deck action buttons shared by the Discover card and the profile sheet:
+// rewind · pass · super like · like. Quiet hairline discs with Feather line
+// icons; only the like (the romantic moment) carries the claret brand.
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Feather } from '@expo/vector-icons';
+import { useTheme, useThemedStyles, type ThemeMode } from '../theme/ThemeProvider';
+import type { ThemeColors } from '../theme/themes';
 
-export function StarIcon({ size = 22, color = '#fff' }: { size?: number; color?: string }) {
+type Kind = 'rewind' | 'pass' | 'super' | 'like';
+
+const SPEC: Record<Kind, { size: number; icon: 'rotate-ccw' | 'x' | 'star' | 'heart'; iconSize: number; label: string }> = {
+  rewind: { size: 44, icon: 'rotate-ccw', iconSize: 17, label: 'Rewind last swipe' },
+  pass: { size: 58, icon: 'x', iconSize: 24, label: 'Pass' },
+  super: { size: 50, icon: 'star', iconSize: 20, label: 'Super Like' },
+  like: { size: 66, icon: 'heart', iconSize: 26, label: 'Like' }
+};
+
+export function DeckActionButton({
+  kind,
+  onPress,
+  disabled
+}: {
+  kind: Kind;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const s = SPEC[kind];
+  const disc = { width: s.size, height: s.size, borderRadius: s.size / 2 };
+  const iconColor =
+    kind === 'like' ? '#FFFFFF' : kind === 'super' ? colors.gold : kind === 'rewind' ? colors.textMuted : colors.text;
+
   return (
-    <Svg width={size} height={size * (21 / 22)} viewBox="0 0 22 21">
-      <Path d="M11 1l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L11 15.9l-5.9 3.3 1.3-6.6L1.5 8l6.6-.8L11 1z" fill={color} />
-    </Svg>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={s.label}
+      hitSlop={kind === 'rewind' ? 6 : 0}
+      style={({ pressed }) => [pressed && styles.pressed]}
+    >
+      {kind === 'like' ? (
+        <LinearGradient colors={colors.brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.disc, styles.like, disc]}>
+          <Feather name={s.icon} size={s.iconSize} color={iconColor} />
+        </LinearGradient>
+      ) : (
+        <View style={[styles.disc, kind === 'super' ? styles.super : styles.plain, kind === 'rewind' && styles.rewind, disc]}>
+          <Feather name={s.icon} size={s.iconSize} color={iconColor} />
+        </View>
+      )}
+    </Pressable>
   );
 }
 
-export function HeartIcon({ size = 27, color = '#fff' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size * (24 / 27)} viewBox="0 0 27 24">
-      <Path
-        d="M13.5 23S1 15.5 1 7.8C1 3.9 4 1 7.6 1c2.4 0 4.6 1.3 5.9 3.4C14.8 2.3 17 1 19.4 1 23 1 26 3.9 26 7.8 26 15.5 13.5 23 13.5 23z"
-        fill={color}
-      />
-    </Svg>
-  );
-}
-
-export function CloseIcon({ size = 18, color = 'rgba(255,255,255,0.85)', width = 2 }: { size?: number; color?: string; width?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 18 18">
-      <Path d="M2 2l14 14M16 2L2 16" stroke={color} strokeWidth={width} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-export function UndoIcon({ size = 15, color = 'rgba(255,255,255,0.45)' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size * (14 / 15)} viewBox="0 0 15 14">
-      <Path d="M5 1L1.5 4.5 5 8M1.5 4.5H9a4.5 4.5 0 010 9H6" stroke={color} strokeWidth={1.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-export function ChevronUpIcon({ size = 11, color = 'rgba(255,255,255,0.75)' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size * (6 / 11)} viewBox="0 0 11 6">
-      <Path d="M1 5l4.5-4L10 5" stroke={color} strokeWidth={1.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-export function FilterIcon({ size = 14, color = 'rgba(255,255,255,0.55)', knob = '#0E0B14' }: { size?: number; color?: string; knob?: string }) {
-  return (
-    <Svg width={size} height={size * (12 / 14)} viewBox="0 0 14 12">
-      <G stroke={color} strokeWidth={1.4} strokeLinecap="round">
-        <Line x1="1" y1="2.5" x2="13" y2="2.5" />
-        <Line x1="1" y1="9.5" x2="13" y2="9.5" />
-        <Circle cx="9.5" cy="2.5" r="1.8" fill={knob} />
-        <Circle cx="4.5" cy="9.5" r="1.8" fill={knob} />
-      </G>
-    </Svg>
-  );
-}
+const makeStyles = (c: ThemeColors, mode: ThemeMode) =>
+  StyleSheet.create({
+    disc: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: c.shadow,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: mode === 'dark' ? 0.3 : 0.08,
+      shadowRadius: 18,
+      elevation: 2
+    },
+    plain: { backgroundColor: c.card, borderWidth: 1, borderColor: c.borderStrong },
+    rewind: { backgroundColor: 'transparent', borderColor: c.border, shadowOpacity: 0, elevation: 0 },
+    super: { backgroundColor: c.card, borderWidth: 1, borderColor: c.champagneLine },
+    like: { shadowColor: c.primary2, shadowOpacity: 0.28, elevation: 3 },
+    pressed: { transform: [{ scale: 0.94 }] }
+  });
