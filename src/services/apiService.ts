@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { apiRequest } from './apiClient';
 import type {
   ActiveProfessionsResponse,
@@ -112,8 +113,10 @@ export async function uploadPhoto(localUri: string, token: string): Promise<{ ur
   const ext = (extMatch?.[1] || 'jpg').toLowerCase();
   const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
 
-  // React Native's FormData accepts this {uri,name,type} shape for file parts.
-  form.append('photo', { uri: localUri, name, type } as unknown as Blob);
+  // SDK 58's global fetch (expo/fetch) rejects RN-style {uri,name,type} parts;
+  // it needs bytes(). Explicit type keeps the backend mimetype allow-list happy.
+  const file = new File(localUri);
+  form.append('photo', { name, type, bytes: () => file.bytes() } as unknown as Blob);
 
   return apiRequest<{ url: string }>(
     '/uploads/photo',
